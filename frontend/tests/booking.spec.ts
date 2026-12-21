@@ -39,13 +39,31 @@ test('two independent viewers see a hold, release and confirmed booking live', a
     await expect(other).toBeEnabled()
     await page.getByRole('button', { name: new RegExp('^' + label + ' · Available') }).click()
     await page.getByText('Hold for 5 minutes').click()
-    await page.getByText('Confirm demo booking').click()
-    await expect(page.getByText('Demo booking confirmed')).toBeVisible()
+    await page.getByText('Continue to checkout').click()
+    await page.getByRole('button', { name: /RUSH10/ }).click()
+    await page.getByText('Simulate failure').click()
+    await expect(page.getByRole('alert')).toContainText('Payment failed')
+    await expect(other).toHaveAccessibleName(/Held/)
+    await page.getByLabel('My bookings').click()
+    await page.getByText('Resume checkout').click()
+    await expect(page.getByText('RUSH10')).toBeVisible()
+    await page.getByText('Simulate success').click()
+    await expect(page.getByText('Booking confirmed')).toBeVisible()
     await expect(other).toHaveAccessibleName(/Booked/)
     await expect(other).toBeDisabled()
     await page.reload()
-    await expect(page.getByText('Your bookings for this show')).toBeVisible()
-    await expect(page.locator('.receipts')).toContainText(label)
+    await expect(page.getByText('Booking confirmed')).toBeVisible()
+    await page.getByText('View my bookings').click()
+    await expect(page.locator('.booking-record')).toContainText(label)
+    await page.getByText('Cancel booking').click()
+    await page.getByText('Keep booking').click()
+    await expect(other).toBeDisabled()
+    await page.getByText('Cancel booking').click()
+    await page.getByText('Confirm cancellation').click()
+    await expect(page.getByText('Refunded', { exact: true })).toBeVisible()
+    await expect(other).toBeEnabled()
+    await page.reload()
+    await expect(page.getByText('Refunded', { exact: true })).toBeVisible()
     expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
   } finally {
     await viewer.close()
@@ -66,7 +84,69 @@ test('general admission quantity, limits and release on mobile', async ({ page }
   await signUp(page)
   await page.getByText('Hold for 5 minutes').click()
   await expect(page.getByRole('timer')).toBeVisible()
+  await page.getByText('Continue to checkout').click()
+  await page.getByRole('button', { name: /RUSH10/ }).click()
+  await expect(page.getByLabel('Payment summary')).toContainText('₹5,394.6')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360)
+  await page.getByText('Back to tickets').click()
   await page.getByText('Release hold').click()
   await expect(page.getByText('Hold released.')).toBeVisible()
   await expect(page.getByRole('timer')).toHaveCount(0)
+})
+
+test('test checkout handles dismissal, forwards signed fields and waits for server verification', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.goto('/events/afterglow?city=Pune')
+  await page.getByRole('button', { name: /7:00 PM/ }).click()
+  await page.getByRole('link', { name: 'Select tickets' }).click()
+  await page.getByText('Sign in to hold').click()
+  await signUp(page)
+  await page.getByText('Hold for 5 minutes').click()
+
+  const order = {
+    mode: 'RAZORPAY_TEST', amount: 99900, discount: 0, orderId: 'order_123',
+    title: 'Afterglow', state: 'OPEN', active: true, seats: '1 × General admission',
+  }
+  const callback = { razorpay_order_id: order.orderId, razorpay_payment_id: 'pay_123', razorpay_signature: 'fixture' }
+  let verified: unknown
+  let dismissed = false
+  await page.route('**/api/checkout/**', async route => {
+    const url = route.request().url()
+    if (url.endsWith('/config')) return route.fulfill({ json: { mode: order.mode, keyId: 'rzp_test_example' } })
+    if (url.endsWith('/sync')) {
+      if (verified) return route.fulfill({ json: { ...order, state: 'PAID', paymentId: 'pay_123', active: false } })
+      dismissed = true
+    }
+    if (url.endsWith('/verify')) {
+      verified = route.request().postDataJSON()
+      return route.fulfill({ json: { ...order, state: 'VERIFYING' } })
+    }
+    return route.fulfill({ json: order })
+  })
+  await page.route('https://checkout.razorpay.com/v1/checkout.js', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `let count = 0
+      window.Razorpay = class {
+        constructor(options) { this.options = options }
+        open() {
+          const o = this.options
+          if (o.key !== 'rzp_test_example' || o.order_id !== 'order_123' || o.amount !== 99900 || o.currency !== 'INR') throw Error()
+          if (count++ === 0) o.modal.ondismiss()
+          else o.handler(${JSON.stringify(callback)})
+        }
+      }`,
+  }))
+  await page.getByText('Continue to checkout').click()
+  const pay = page.getByRole('button', { name: /with Razorpay/ })
+  await pay.click()
+  await expect.poll(() => dismissed).toBeTruthy()
+  await pay.click()
+  await expect(page.getByRole('status')).toContainText('Waiting for payment confirmation')
+  await expect(pay).toHaveCount(0)
+  expect(verified).toEqual(callback)
+  await page.getByText('Check payment status').click()
+  await expect(page.getByText('Booking confirmed')).toBeVisible()
+  await page.getByText('Back to tickets').click()
+  await page.getByText('Release hold').click()
+  await expect(page.getByText('Hold released.')).toBeVisible()
 })

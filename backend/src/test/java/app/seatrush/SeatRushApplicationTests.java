@@ -58,8 +58,12 @@ class SeatRushApplicationTests {
         api.perform(post("/api/accounts")).andExpect(status().isForbidden());
         api.perform(post("/api/shows/1/holds").with(csrf())).andExpect(status().isUnauthorized());
         api.perform(post("/api/shows/1/holds").with(user("guest@example.test"))).andExpect(status().isForbidden());
-        api.perform(post("/api/holds/" + UUID.randomUUID() + "/confirm-demo").with(csrf()))
-            .andExpect(status().isUnauthorized());
+        api.perform(get("/api/checkout")).andExpect(status().isUnauthorized());
+        var checkout = "/api/checkout/" + UUID.randomUUID();
+        api.perform(post(checkout + "/verify").with(csrf())).andExpect(status().isUnauthorized());
+        api.perform(post(checkout + "/cancel").with(user("guest@example.test"))).andExpect(status().isForbidden());
+        api.perform(post("/api/payments/webhook").header("X-Razorpay-Signature", "invalid")
+            .contentType("application/json").content("{}")).andExpect(status().isForbidden());
         api.perform(delete("/api/holds/" + UUID.randomUUID()).with(csrf())).andExpect(status().isUnauthorized());
         api.perform(put("/api/saved/orbit").with(csrf())).andExpect(status().isUnauthorized());
         api.perform(post("/api/accounts").with(csrf()).contentType("application/json")

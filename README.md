@@ -2,9 +2,9 @@
 
 Discover movies, concerts, sports, theatre, comedy and workshops in Pune and Mumbai. Search by venue, compare show times and prices, and save favorites to your account.
 
-**Phase 3** runs locally with nine fictional events and 123 showtimes across two cities. Choose seats, hold tickets for five minutes and confirm a demo booking. Payments and ticket delivery are planned. No payment keys, cloud accounts or paid services are needed.
+**Phase 4** adds checkout, payment verification, recovery and full test refunds. Try it locally with the built-in simulator or use [Razorpay test mode](docs/payments.md). Live keys are blocked. No paid services are required.
 
-![Interactive seat selection](docs/booking.jpg)
+![SeatRush checkout with a demo discount](docs/checkout.jpg)
 
 ## Try it
 
@@ -13,10 +13,11 @@ Open [SeatRush](http://127.0.0.1:5173) while both servers are running. Choose Pu
 1. Filter for English, IMAX 3D and evening screenings. Each card shows the lowest price among matching shows.
 2. Open [Beyond Orbit in Pune](http://127.0.0.1:5173/events/orbit?city=Pune) to compare three theatres. Pick a date and time to review your plan.
 3. Copy the link with Share or download a calendar reminder. Anyone opening a localhost link needs the same running local demo. Calendar reminders and shared links do not reserve seats.
+4. Pick **Choose seats**, select up to six seats, then hold them for five minutes. For a concert, try **Select tickets** instead. Open the same time in a private window to watch live updates.
 
-4. Pick **Choose seats**, select up to six seats, then hold, release or confirm. For a concert, try **Select tickets** instead. Open the same time in a private window to watch live updates.
+5. Continue to checkout. Apply **RUSH10**, simulate a failure and resume from **My bookings** before the timer ends. Simulate success, then cancel before showtime to see the refund and the seats reopen.
 
-[Booking engine and concurrency tests](docs/booking.md) · [Desktop discovery](docs/discovery.jpg) · [Mobile showtimes](docs/mobile-showtimes.jpg)
+[Checkout setup and recovery](docs/payments.md) · [Interactive seat map](docs/booking.jpg) · [Booking engine and concurrency tests](docs/booking.md) · [Desktop discovery](docs/discovery.jpg) · [Mobile showtimes](docs/mobile-showtimes.jpg)
 
 ## Windows quick start
 
@@ -60,9 +61,9 @@ In another terminal, run `cd frontend && npm ci && npm run dev`. Use a dedicated
 
 ## Checks
 
-- **Backend** runs ten integration tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
+- **Backend** runs 16 tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
 - **Frontend** runs `npm run lint` and `npm run build` from frontend for linting, TypeScript checks and the production bundle.
-- **Browser** runs eight scenarios with `npm test` from frontend with Chrome installed and the demo API running. Playwright starts Vite if needed and creates test accounts and a persistent fictional booking.
+- **Browser** runs nine scenarios with `npm test` from frontend with Chrome installed and the demo API running in local simulator mode. Playwright starts Vite if needed and creates test accounts and sample checkout records.
 - **Health** is available at [the local health endpoint](http://127.0.0.1:8080/actuator/health).
 
 ## Repository map

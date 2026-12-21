@@ -1,8 +1,8 @@
-# Phase 3 design
+# SeatRush architecture
 
 React → same-origin /api proxy → Spring Boot → PostgreSQL
 
-The application contains account, catalog and booking packages. The [booking engine](booking.md) uses PostgreSQL transactions to arbitrate conflicting seat requests and server-sent events to notify connected viewers. The web app only displays API data. The server owns identity and access.
+The application contains account, catalog and booking packages. The [booking engine](booking.md) uses PostgreSQL transactions to arbitrate conflicting seat requests and server-sent events to notify connected viewers. The [checkout service](payments.md) verifies Razorpay test payments, confirms bookings and recovers interrupted refunds. The server owns identity and access.
 
 ## Data model
 
@@ -17,7 +17,7 @@ The catalog requests a city at a time. Search and filters run on individual show
 
 The /events/{slug} route accepts city and an optional show ID. Selecting a different date or venue clears the current time. A copied link omits search and account state. A show outside the current result set triggers an unavailable message. A calendar reminder uses UTC timestamps converted from the selected show and the event duration.
 
-The dev server handles client routes. A production static host will need a fallback to index.html for /events/*, keeping /api/* routed to Spring Boot.
+The dev server handles client routes. A production static host will need a fallback to index.html for /bookings and /events/*, keeping /api/* routed to Spring Boot.
 
 ## API contract
 
@@ -32,8 +32,8 @@ The dev server handles client routes. A production static host will need a fallb
 | PUT or DELETE | /api/saved/{slug} | Save or remove a favorite |
 | GET | /actuator/health | Application and database health |
 
-Send X-CSRF-TOKEN on all writes, including login. Refresh the session after login and logout. Passwords are hashed with Spring Security PBKDF2. A restart clears in-memory sessions. Cookies are HttpOnly and SameSite=Lax, with Secure enabled by default outside the local demo.
+Send X-CSRF-TOKEN on browser writes, including login. Only the signed payment webhook is exempt. Refresh the session after login and logout. Passwords are hashed with Spring Security PBKDF2. A restart clears in-memory sessions. Cookies are HttpOnly and SameSite=Lax, with Secure enabled by default outside the local demo.
 
 ## Before public traffic
 
-Use HTTPS and one origin for the frontend and API. Use separate migration and runtime database accounts, managed secrets, abuse controls on sign-up and login, email verification, recovery, monitoring and backups. Add pagination and server-side search before increasing the catalog size. The demo has no payment processing or real ticket inventory.
+Use HTTPS and one origin for the frontend and API. Use separate migration and runtime database accounts, managed secrets, abuse controls on sign-up and login, email verification, recovery, monitoring and backups. Add pagination and server-side search before increasing the catalog size. The demo has test payments and fictional inventory.

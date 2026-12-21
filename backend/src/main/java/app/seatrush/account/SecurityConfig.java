@@ -32,7 +32,9 @@ class SecurityConfig {
     @Bean
     SecurityFilterChain security(HttpSecurity http) throws Exception {
         return http
+            .csrf(csrf -> csrf.ignoringRequestMatchers("/api/payments/webhook"))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/shows/*/inventory", "/api/shows/*/stream").permitAll()
                 .requestMatchers("/api/session", "/api/accounts", "/api/shows", "/api/cities", "/actuator/health", "/error").permitAll()
                 .anyRequest().authenticated())

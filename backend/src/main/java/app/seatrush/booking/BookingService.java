@@ -108,10 +108,22 @@ public class BookingService {
 
     @Transactional(timeout = 10)
     public Receipt finish(String email, UUID id, boolean confirm) {
+        var result = transition(email, id, confirm);
+        if (result == null) throw new ResponseStatusException(CONFLICT);
+        return result;
+    }
+
+    // Called inside the payment transaction so a lost hold can become a refund atomically.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean confirmPaid(String email, UUID id) {
+        return transition(email, id, true) != null;
+    }
+
+    private Receipt transition(String email, UUID id, boolean confirm) {
         long owner = lockAccount(email);
         Receipt before = receipt(owner, id);
         if (before.state().equals(confirm ? "BOOKED" : "RELEASED")) return before;
-        if (!before.state().equals("HELD")) throw new ResponseStatusException(CONFLICT);
+        if (!before.state().equals("HELD")) return null;
         lockUnits(before.showId(), before.units());
 
         // Recheck time and ownership after waiting. Both the predicate and write use the same instant.
@@ -125,7 +137,7 @@ public class BookingService {
                 AND r.released_at IS NULL AND r.confirmed_at IS NULL AND r.expires_at > tick.ts
                 AND (SELECT count(*) FROM reservation_items WHERE reservation_id = :id AND active) = :count
                 """).param("confirm", confirm).param("id", id).param("count", before.units().size()).update();
-        if (changed != 1) throw new ResponseStatusException(CONFLICT);
+        if (changed != 1) return null;
         if (!confirm) {
             db.sql("UPDATE reservation_items SET active = false WHERE reservation_id = ?").param(id).update();
         }
@@ -133,11 +145,27 @@ public class BookingService {
         return receipt(owner, id);
     }
 
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public void cancelPaid(String email, UUID id) {
+        long owner = lockAccount(email);
+        var booking = receipt(owner, id);
+        lockUnits(booking.showId(), booking.units());
+        int changed = db.sql("""
+                UPDATE reservations r SET cancelled_at = clock_timestamp()
+                FROM shows s WHERE r.id = ? AND s.id = r.show_id AND s.starts_at > clock_timestamp()
+                  AND r.confirmed_at IS NOT NULL AND r.cancelled_at IS NULL
+                """).param(id).update();
+        if (changed != 1) throw new ResponseStatusException(CONFLICT);
+        db.sql("UPDATE reservation_items SET active = false WHERE reservation_id = ?").param(id).update();
+        events.publishEvent(new BookingFeed.Changed(booking.showId()));
+    }
+
     private Receipt receipt(long owner, UUID id) {
         return db.sql("""
                 SELECT r.id, r.show_id, r.expires_at, sum(ri.price_paise) AS total,
                     array_agg(ri.unit ORDER BY ri.unit) AS units,
-                    CASE WHEN confirmed_at IS NOT NULL THEN 'BOOKED'
+                    CASE WHEN cancelled_at IS NOT NULL THEN 'CANCELLED'
+                         WHEN confirmed_at IS NOT NULL THEN 'BOOKED'
                          WHEN released_at IS NOT NULL THEN 'RELEASED'
                          WHEN expires_at <= statement_timestamp() THEN 'EXPIRED' ELSE 'HELD' END AS state
                 FROM reservations r JOIN reservation_items ri ON r.id = ri.reservation_id

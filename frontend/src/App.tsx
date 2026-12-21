@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Heart, MapPin, Search, SearchX, UserRound } from 'lucide-react'
+import { ChevronDown, Heart, MapPin, Search, SearchX, Ticket, UserRound } from 'lucide-react'
 import { Account } from './Account'
 import { change, read, type Session, type Show } from './api'
 import { defaults, facets, groupShows, matching, type Filters } from './catalog'
 import { EventCard, Spotlight } from './Events'
+import { MyBookings } from './booking/MyBookings'
 import { Booking } from './booking/Booking'
 import { Details } from './Details'
 import { Toolbar } from './Filters'
@@ -21,6 +22,7 @@ function App() {
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState('')
   const { city, slug } = route
+  const historyPage = location.pathname === '/bookings'
   const shows = data?.shows ?? []
   const cities = data?.cities ?? [city]
 
@@ -41,7 +43,7 @@ function App() {
   function update(next: Filters, saved = savedOnly) {
     setFilters(next)
     setSavedOnly(saved)
-    if (!slug) history.replaceState(null, '', path(city, next, saved))
+    if (!slug && !historyPage) history.replaceState(null, '', path(city, next, saved))
   }
 
   async function refresh() {
@@ -70,7 +72,7 @@ function App() {
 
   function seeSaved() {
     if (!session?.email) { setAccount(true); return }
-    if (slug) location.assign(path(city, defaults, true))
+    if (slug || historyPage) location.assign(path(city, defaults, true))
     else update(defaults, !savedOnly)
   }
 
@@ -91,8 +93,8 @@ function App() {
       <label className="search"><Search size={19} />
         <input type="search" aria-label="Search events" placeholder="Search events, movies, venues"
           value={filters.q} onChange={e => update({ ...filters, q: e.target.value })}
-          onKeyDown={e => { if (slug && e.key === 'Enter') location.assign(path(city, { ...defaults, q: filters.q })) }} />
-        {slug && filters.q.trim() && <button className="link" onClick={() => location.assign(path(city, { ...defaults, q: filters.q }))}>Go</button>}
+          onKeyDown={e => { if ((slug || historyPage) && e.key === 'Enter') location.assign(path(city, { ...defaults, q: filters.q })) }} />
+        {(slug || historyPage) && filters.q.trim() && <button className="link" onClick={() => location.assign(path(city, { ...defaults, q: filters.q }))}>Go</button>}
       </label>
       <label className="city"><MapPin size={18} />{city}<ChevronDown size={16} />
         <select aria-label="City" value={city} onChange={e => location.assign(path(e.target.value, defaults, false, slug))}>
@@ -103,6 +105,9 @@ function App() {
       <button className="saved" disabled={!session} aria-label="Saved events" aria-pressed={savedOnly && !slug} onClick={seeSaved}>
         <Heart size={19} /><span>Saved</span>
       </button>
+      <a className="saved tickets-nav" aria-label="My bookings" href={'/bookings?city=' + encodeURIComponent(city)}>
+        <Ticket size={20} /><span>My bookings</span>
+      </a>
       <button className="primary login" disabled={!session} onClick={() => setAccount(true)}>
         {session?.email ? <><UserRound size={16} /> Account</> : 'Sign in'}
       </button>
@@ -111,7 +116,7 @@ function App() {
       {error && <p role="alert">{error} <button className="link" onClick={() => location.reload()}>Reload</button></p>}
       {!session && !error && <p role="status">Loading events…</p>}
       {session && <>
-        {booking ? <Booking show={booking} session={session} signIn={() => setAccount(true)} /> : slug ? (shows.length ? <Details shows={shows} back={back} {...save(slug)} /> :
+        {historyPage ? <MyBookings key={session.email} session={session} signIn={() => setAccount(true)} /> : booking ? <Booking show={booking} session={session} signIn={() => setAccount(true)} /> : slug ? (shows.length ? <Details shows={shows} back={back} {...save(slug)} /> :
           <div className="empty"><h2>No upcoming shows in {city}</h2><a href={path(city)}>Browse other events</a></div>
         ) : <>
           {!!featured.length && <Spotlight featured={featured} link={link} />}

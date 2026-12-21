@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, Clock3, LockKeyhole, Ticket, Timer } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Clock3, LockKeyhole, Ticket, Timer } from 'lucide-react'
 import type { Session, Show } from '../api'
 import { dateLabel, price, time, unique } from '../catalog'
+import { Checkout } from './Checkout'
 import { Quantity, SeatMap } from './SeatMap'
 import { mutate, useInventory } from './useInventory'
 import './Booking.css'
@@ -16,11 +17,22 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
   const [quantity, setQuantity] = useState(1)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const [confirmed, setConfirmed] = useState('')
+  const [checkout, setCheckout] = useState(() => new URL(location.href).searchParams.get('checkout'))
   const request = useRef({ key: '', id: '' })
   const general = show.admission === 'GENERAL'
   const back = new URL(location.href)
   back.searchParams.delete('booking')
+  back.searchParams.delete('checkout')
+
+  function goToCheckout(id: string | null) {
+    const url = new URL(location.href)
+    if (id) url.searchParams.set('checkout', id)
+    else url.searchParams.delete('checkout')
+    history.replaceState(null, '', url)
+    setCheckout(id)
+    setMessage('')
+    void refresh()
+  }
 
   const lastHold = useRef<string | null>(null)
   const { units, live, offline, refresh, now } = useInventory(show.id, session.email, next => {
@@ -49,7 +61,6 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
 
   function toggle(id: number) {
     select(prev => prev.includes(id) ? prev.filter(n => n !== id) : [...prev, id])
-    setConfirmed('')
     setMessage('')
   }
 
@@ -57,12 +68,11 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
   const chosen = holdId ? held : general ? available.slice(0, count) : available.filter(u => selected.includes(u.unit))
   const total = chosen.reduce((sum, u) => sum + u.pricePaise, 0)
 
-  async function submit(action: 'hold' | 'release' | 'confirm') {
+  async function submit(action: 'hold' | 'release') {
     if (!session.email) { signIn(); return }
     if (busy || offline || (!general && action === 'hold' && chosen.length !== selected.length)) return
     setBusy(true)
     setMessage('')
-    setConfirmed('')
     try {
       if (action === 'hold') {
         const payload = { units: general ? [] : selected, quantity: general ? count : 0 }
@@ -73,13 +83,8 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
         select([])
         if (result.state !== 'HELD') setMessage('That request has ended. Please select again.')
       } else if (holdId) {
-        if (action === 'confirm') {
-          const result = await mutate('holds/' + holdId + '/confirm-demo', session.csrf)
-          setConfirmed(result.id)
-        } else {
-          await mutate('holds/' + holdId, session.csrf, undefined, 'DELETE')
-          setMessage('Hold released.')
-        }
+        await mutate('holds/' + holdId, session.csrf, undefined, 'DELETE')
+        setMessage('Hold released.')
         lastHold.current = null
         select([])
         setQuantity(1)
@@ -93,7 +98,9 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
   }
 
   const front = show.category === 'Movies' ? 'Screen' : show.category === 'Sports' ? 'Pitch' : 'Stage'
-  const complete = holdId ? [] : sold.filter(u => u.mine === confirmed)
+  if (checkout && session.email) return <Checkout key={checkout} id={checkout} session={session}
+    show={show} back={() => goToCheckout(null)} loading={!units && !offline}
+    held={holdId === checkout ? held : []} timer={seconds && holdId === checkout ? countdown(seconds) : ''} />
   return <div className="booking">
     <a className="back-link" href={back.pathname + back.search}><ArrowLeft size={17} />Change showtime</a>
     <div className="booking-heading">
@@ -108,7 +115,7 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
     {units && <div className="booking-layout">
       <div className="layout-panel">
         {general ? <Quantity count={held.length || count} left={available.length} cost={units[0].pricePaise}
-          set={n => { setQuantity(n); setConfirmed(''); setMessage('') }} locked={!!holdId || busy || offline} /> :
+          set={n => { setQuantity(n); setMessage('') }} locked={!!holdId || busy || offline} /> :
           <SeatMap units={units} selected={chosen.map(u => u.unit)} locked={!!holdId || busy || offline} toggle={toggle} front={front} />}
         <div className="capacity">{available.length} of {units.length} available · Up to 6 per booking</div>
       </div>
@@ -120,35 +127,28 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
             <span>{show.language} · {show.presentation}</span></div>
         </div>
         {message && <p role="status">{message}</p>}
-        {complete.length ? <div className="success" role="status">
-          <b><Check size={18} />Demo booking confirmed</b>
-          <p>{general ? complete.length + ' tickets' : complete.map(u => u.label).join(', ')} · {price(complete.reduce((sum, u) => sum + u.pricePaise, 0))}</p>
-          <span>Reference · {confirmed.slice(0, 8).toUpperCase()} · No payment taken</span>
-          <button className="link" onClick={() => setConfirmed('')}>Make another booking</button>
-        </div> : <>
-          {holdId && <div className="timer"><Timer size={18} />Held for you <b role="timer">{countdown(seconds)}</b></div>}
-          <div className="choice">
-            <b>{general ? 'Tickets' : 'Seats'}</b>
-            <span>{general ? chosen.length : chosen.map(u => u.label).join(', ') || 'None selected'}</span>
-          </div>
-          <div className="amount">Total <strong>{price(total)}</strong></div>
-          {holdId ? <>
-            <button className="primary" disabled={busy || offline || !seconds} onClick={() => submit('confirm')}>
-              Confirm demo booking <ArrowRight size={17} />
-            </button>
-            <button className="link release" disabled={busy || offline} onClick={() => submit('release')}>Release hold</button>
-          </> : <button className="primary" disabled={busy || offline || !chosen.length} onClick={() => submit('hold')}>
-            <LockKeyhole size={16} />{!available.length ? 'Sold out' : session.email ? 'Hold for 5 minutes' : 'Sign in to hold'}
-          </button>}
-          <small><Clock3 size={14} />{holdId ? 'Demo only · No payment required' : 'Only held tickets are reserved'}</small>
-        </>}
+        {holdId && <div className="timer"><Timer size={18} />Held for you <b role="timer">{countdown(seconds)}</b></div>}
+        <div className="choice">
+          <b>{general ? 'Tickets' : 'Seats'}</b>
+          <span>{general ? chosen.length : chosen.map(u => u.label).join(', ') || 'None selected'}</span>
+        </div>
+        <div className="amount">Total <strong>{price(total)}</strong></div>
+        {holdId ? <>
+          <button className="primary" disabled={busy || offline || !seconds} onClick={() => goToCheckout(holdId)}>
+            Continue to checkout <ArrowRight size={17} />
+          </button>
+          <button className="link release" disabled={busy || offline} onClick={() => submit('release')}>Release hold</button>
+        </> : <button className="primary" disabled={busy || offline || !chosen.length} onClick={() => submit('hold')}>
+          <LockKeyhole size={16} />{!available.length ? 'Sold out' : session.email ? 'Hold for 5 minutes' : 'Sign in to hold'}
+        </button>}
+        <small><Clock3 size={14} />{holdId ? 'Test checkout · No real charges' : 'Only held tickets are reserved'}</small>
       </aside>
       {!!sold.length && <section className="receipts"><h3>Your bookings for this show</h3>
         {unique(sold.map(u => u.mine!)).map(id => {
           const items = sold.filter(u => u.mine === id)
           return <div key={id}><b>{id.slice(0, 8).toUpperCase()}</b>
             <span>{general ? items.length + ' tickets' : items.map(u => u.label).join(', ')}</span>
-            {price(items.reduce((sum, u) => sum + u.pricePaise, 0))}</div>
+            <a className="manage-link" href="/bookings">Manage booking</a></div>
         })}
       </section>}
     </div>}

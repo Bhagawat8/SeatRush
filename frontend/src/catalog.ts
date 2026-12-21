@@ -7,13 +7,13 @@ const hourFormat = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-d
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 })
 
 export const day = (s: Show) => dayFormat.format(new Date(s.startsAt))
-export const time = (s: Show) => timeFormat.format(new Date(s.startsAt)).toUpperCase()
+export const time = (s: Pick<Show, 'startsAt'>) => timeFormat.format(new Date(s.startsAt)).toUpperCase()
 export const price = (paise: number) => currency.format(paise / 100)
 export const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
 export const duration = (minutes: number) => [Math.floor(minutes / 60) && Math.floor(minutes / 60) + 'h',
   minutes % 60 && minutes % 60 + 'm'].filter(Boolean).join(' ')
 
-export function dateLabel(s: Show, options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) {
+export function dateLabel(s: Pick<Show, 'startsAt'>, options: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) {
   return new Date(s.startsAt).toLocaleDateString('en-IN', { timeZone: zone, ...options })
 }
 

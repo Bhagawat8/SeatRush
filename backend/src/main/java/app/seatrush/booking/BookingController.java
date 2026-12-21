@@ -4,7 +4,6 @@ import java.security.Principal;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.core.env.Environment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -17,13 +16,11 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 class BookingController {
     private final BookingService bookings;
     private final BookingFeed feed;
-    private final Environment environment;
     private final JdbcClient db;
 
-    BookingController(BookingService bookings, BookingFeed feed, Environment environment, JdbcClient db) {
+    BookingController(BookingService bookings, BookingFeed feed, JdbcClient db) {
         this.bookings = bookings;
         this.feed = feed;
-        this.environment = environment;
         this.db = db;
     }
 
@@ -70,11 +67,5 @@ class BookingController {
     @DeleteMapping("/holds/{id}")
     BookingService.Receipt release(Principal user, @PathVariable UUID id) {
         return bookings.finish(user.getName(), id, false);
-    }
-
-    @PostMapping("/holds/{id}/confirm-demo")
-    BookingService.Receipt confirm(Principal user, @PathVariable UUID id) {
-        if (!environment.matchesProfiles("demo")) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        return bookings.finish(user.getName(), id, true);
     }
 }
