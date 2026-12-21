@@ -1,0 +1,68 @@
+# SeatRush
+
+Discover movies, concerts, sports, theatre, comedy and workshops in Pune and Mumbai. Search by venue, compare show times and prices, and save favorites to your account.
+
+**Phase 1** runs locally with 14 fictional shows across two cities. Seat selection, holds, checkout and ticket delivery are planned. No payment keys, cloud accounts or paid services are needed.
+
+## Try it
+
+Open [SeatRush](http://127.0.0.1:5173) while both servers are running. Choose Pune, filter by Movies and open Beyond Orbit. Create a demo account using a test email and a unique password of at least 12 characters. Save the movie and refresh to check your saved list.
+
+## Windows quick start
+
+Run commands from the repository root. Use Node 24, JDK 21 and PowerShell. The prepared local checkout already has a portable JDK under `.tools`, a PostgreSQL 17 binary and frontend dependencies. Skip the installation commands on that checkout.
+
+For a fresh Windows x64 clone, set JAVA_HOME to your JDK 21 folder and install dependencies once.
+
+```powershell
+npm.cmd install --prefix .tools @embedded-postgres/windows-x64@17.12.0-beta.19
+npm.cmd ci --prefix frontend
+```
+
+In the first PowerShell terminal, start the private development database, run backend tests and launch the API.
+
+```powershell
+.\scripts\start-api.ps1
+```
+
+In a second terminal, start the web app.
+
+```powershell
+npm.cmd run dev --prefix frontend
+```
+
+The web app listens on 127.0.0.1 port 5173, the API on 8080 and the database on 55432. Stop the two foreground processes with Ctrl+C. Stop PostgreSQL separately with `.\scripts\local-db.ps1 -Stop`. The local database and its generated password remain in the ignored `.local` directory.
+
+## Alternative setup with Docker Compose
+
+Use this option instead of the portable database. With Java 21, Node 24, OpenSSL and Docker Compose installed, run the following in a POSIX shell. Keep DB_PASSWORD in the same shell for restarts of the persistent volume.
+
+```sh
+export DB_PASSWORD="$(openssl rand -hex 24)"  # generate once and keep locally for this volume
+export SPRING_PROFILES_ACTIVE=demo
+docker compose up -d --wait db
+cd backend
+./mvnw -B verify
+java -jar target/seatrush-*.jar
+```
+
+In another terminal, run `cd frontend && npm ci && npm run dev`. Use a dedicated database for the demo. The demo profile adjusts show dates on startup.
+
+## Checks
+
+- **Backend** runs three integration tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
+- **Frontend** runs `npm run lint` and `npm run build` from frontend for linting, TypeScript checks and the production bundle.
+- **Browser** runs `npm test` from frontend with Chrome installed and the demo API running. Playwright starts Vite if needed and creates a randomized test account.
+- **Health** is available at [the local health endpoint](http://127.0.0.1:8080/actuator/health).
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| frontend | React, TypeScript, Vite and Playwright |
+| backend | Spring Boot, Spring Security, JDBC, Flyway migrations and JUnit |
+| scripts | Windows development startup and database lifecycle |
+| compose.yaml | Alternative PostgreSQL development service |
+| docs | [Architecture and API](docs/architecture.md) and [image sources](docs/images.md) |
+
+This is a local development demo. See the architecture notes for the work needed before public deployment.

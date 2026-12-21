@@ -1,0 +1,16 @@
+.tools/
+.local/
+.env
+.env.*
+!.env.example
+*.log
+*.pem
+*.key
+.idea/
+.vscode/
+.DS_Store
+node_modules/
+dist/
+target/
+test-results/
+playwright-report/

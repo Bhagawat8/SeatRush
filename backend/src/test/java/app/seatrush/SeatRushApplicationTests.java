@@ -1,0 +1,69 @@
+package app.seatrush;
+
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.WebApplicationContext;
+
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+@SpringBootTest(properties = {
+    "spring.flyway.default-schema=seatrush_test",
+    "spring.datasource.hikari.schema=seatrush_test"
+})
+@ActiveProfiles("demo")
+@Transactional
+class SeatRushApplicationTests {
+    private MockMvc api;
+
+    @BeforeEach
+    void setup(@Autowired WebApplicationContext context) {
+        api = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    void publicCatalogAndSession() throws Exception {
+        api.perform(get("/api/shows")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[0].pricePaise").isNumber());
+        api.perform(get("/api/session")).andExpect(jsonPath("$.csrf").isString())
+            .andExpect(jsonPath("$.saved").isEmpty());
+    }
+
+    @Test
+    void requiresCsrfAndAuthentication() throws Exception {
+        api.perform(post("/api/accounts")).andExpect(status().isForbidden());
+        api.perform(put("/api/saved/orbit").with(csrf())).andExpect(status().isUnauthorized());
+        api.perform(post("/api/accounts").with(csrf()).contentType("application/json")
+            .content("{\"email\":\"invalid\",\"password\":\"short\"}")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void accountsAreUniqueAndSavesArePrivateAndIdempotent() throws Exception {
+        String email = UUID.randomUUID() + "@example.test";
+        String body = "{\"email\":\"" + email + "\",\"password\":\"test-passphrase\"}";
+        api.perform(post("/api/accounts").with(csrf()).contentType("application/json").content(body))
+            .andExpect(status().isCreated());
+        api.perform(post("/api/accounts").with(csrf()).contentType("application/json").content(body))
+            .andExpect(status().isConflict());
+        api.perform(post("/api/login").with(csrf()).param("email", email).param("password", "wrong"))
+            .andExpect(status().isUnauthorized());
+        for (int i = 0; i < 2; i++) {
+            api.perform(put("/api/saved/orbit").with(csrf()).with(user(email)))
+                .andExpect(status().isNoContent());
+        }
+        api.perform(get("/api/session").with(user(email))).andExpect(jsonPath("$.saved.length()").value(1));
+        api.perform(get("/api/session").with(user("other@example.test"))).andExpect(jsonPath("$.saved").isEmpty());
+        api.perform(delete("/api/saved/orbit").with(csrf()).with(user(email))).andExpect(status().isNoContent());
+        api.perform(get("/api/session").with(user(email))).andExpect(jsonPath("$.saved").isEmpty());
+    }
+}

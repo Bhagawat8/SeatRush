@@ -1,0 +1,142 @@
+.wrap { width: min(1200px, 90%); margin-inline: auto; }
+header { border-bottom: 1px solid var(--line); }
+.bar, .search, .city, .facts, .facts span, .eyebrow, .controls, .filters {
+  display: flex;
+  align-items: center;
+}
+.bar { height: 82px; gap: clamp(20px, 2.5vw, 40px); }
+.brand { font: 700 28px var(--display); letter-spacing: -.065em; gap: 0; }
+.brand img { width: 38px; margin-right: 9px; }
+.brand span, .city > svg:first-child { color: var(--purple); }
+.search {
+  flex: 1;
+  max-width: 470px;
+  margin-right: auto;
+  margin-left: 12px;
+  gap: 12px;
+  color: var(--muted);
+  background: #f6f6fa;
+  padding: 0 16px;
+  border-radius: 12px;
+}
+.search:focus-within { box-shadow: 0 0 0 2px var(--purple); }
+.search input { width: 100%; background: none; border: none; outline: none; height: 44px; font-size: 14px; }
+.city { position: relative; gap: 6px; font-size: 14px; font-weight: 750; }
+.city select { position: absolute; inset: -8px 0; width: 100%; opacity: 0; }
+.login.primary { padding: 11px 21px; }
+main { padding-top: 30px; min-height: 70vh; }
+.hero {
+  color: white;
+  position: relative;
+  isolation: isolate;
+  background: #181222;
+  border-radius: 24px;
+  overflow: hidden;
+  margin-bottom: 40px;
+}
+.hero > img, .hero::before {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  object-position: center 52%;
+  z-index: -2;
+}
+.hero > img { width: 85%; left: 15%; }
+.hero::before {
+  content: '';
+  background: linear-gradient(90deg, #100b1c 1%, #120c20fa 15%, #170e24c7 32%, #27183215 70%),
+              linear-gradient(0deg, #110c224f, transparent 60%);
+  z-index: -1;
+}
+.feature { padding: clamp(42px, 4.5vw, 66px) 5%; }
+.eyebrow { gap: 9px; font-size: 12px; text-transform: uppercase; letter-spacing: .15em; font-weight: 800; }
+.eyebrow svg { color: #c6aaff; }
+h1 { margin: 17px 0; font-size: clamp(48px, 5.2vw, 76px); letter-spacing: -.06em; }
+.facts { flex-wrap: wrap; gap: 12px 22px; font-weight: 600; font-size: 14px; }
+.facts span { gap: 8px; }
+.facts svg { width: 17px; height: 17px; }
+.feature .primary { margin-top: 34px; gap: 18px; background: white; color: #20182c; }
+.feature .primary:hover { background: #efe8ff; }
+.controls { position: absolute; right: 3%; bottom: 9%; gap: 10px; }
+.controls .circle { background: #1610247a; border: 1px solid #ffffff82; backdrop-filter: blur(12px); }
+.controls .circle:hover { background: white; }
+.controls span { margin-right: 8px; font: 600 14px var(--display); }
+.controls b { opacity: .7; }
+.filters {
+  gap: 10px;
+  overflow-x: auto;
+  padding: 6px;
+  margin: 15px -6px 19px;
+  scrollbar-width: thin;
+}
+.filters button { border: 1px solid var(--line); padding: 10px 18px; border-radius: 24px; font-size: 14px; }
+.filters button:hover { border-color: var(--purple); }
+.filters button[aria-pressed=true] { color: white; background: var(--purple); border-color: var(--purple); }
+.grid { display: grid; gap: 32px 22px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+article { position: relative; }
+.card { width: 100%; align-items: start; flex-direction: column; gap: 6px; text-align: left; }
+.card img { aspect-ratio: 1.53; width: 100%; object-fit: cover; border-radius: 16px; margin-bottom: 8px; }
+.card:hover strong { color: var(--purple); }
+small { font-weight: 800; color: #6330cc; font-size: 13px; }
+.card strong { font-size: 22px; letter-spacing: -.035em; }
+.card span { color: var(--muted); font-weight: 550; }
+.card b { font-size: 14px; margin-top: 4px; }
+.save, .close { position: absolute; right: 12px; top: 12px; width: 34px; height: 34px; box-shadow: 0 1px 4px #0002; }
+.save svg { width: 17px; }
+.empty, footer { text-align: center; padding: 50px 0; }
+footer { color: var(--muted); font-size: 13px; }
+dialog { width: min(440px, 92vw); border-radius: 22px; border: 0; padding: 0; color: inherit; }
+dialog::backdrop { background: #1411279e; backdrop-filter: blur(4px); }
+body:has(dialog[open]) { overflow: hidden; }
+.cover { width: 100%; height: 190px; object-fit: cover; }
+form, .details { padding: 32px; }
+.details h2 { margin-top: 10px; }
+form label { display: block; font-size: 14px; font-weight: 700; margin-top: 18px; }
+form input { margin-top: 6px; padding: 12px; border: 1px solid #ceccd8; border-radius: 9px; width: 100%; font-weight: 500; }
+dialog .primary, form .link { width: 100%; margin-top: 20px; }
+@media (max-width: 950px) {
+  .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .saved span { display: none; }
+  .bar { gap: 16px; }
+  .search { margin-left: 0; }
+}
+@media (max-width: 760px) {
+  .bar { flex-wrap: wrap; height: auto; padding: 14px 0; gap: 14px; }
+  .brand { margin-right: auto; font-size: 23px; }
+  .brand img { width: 30px; margin-right: 6px; }
+  .search { order: 5; flex-basis: 100%; max-width: none; }
+  .login.primary { font-size: 13px; padding: 10px 14px; }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 25px 15px; }
+  main { padding-top: 20px; }
+  .hero { border-radius: 18px; margin-bottom: 28px; }
+  .hero > img { left: 0; width: 100%; }
+  .hero::before { background: linear-gradient(0deg, #0d0718fa, #0d071879 80%, #0001); }
+  .feature { padding: 88px 21px 24px; }
+  h1 { font-size: clamp(34px, 8.5vw, 48px); margin: 12px 0; }
+  .facts { flex-direction: column; align-items: start; gap: 6px; font-size: 13px; }
+  .controls { bottom: 27px; right: 18px; }
+  .controls span { display: none; }
+  .feature .primary { margin-top: 23px; padding: 13px 15px; }
+  .filters { margin-block: 11px; }
+  .filters button { padding: 9px 13px; font-size: 13px; }
+  .card img { aspect-ratio: 1.16; border-radius: 12px; }
+  .save { right: 7px; top: 7px; width: 30px; height: 30px; }
+  small { font-size: 11px; }
+  .card strong { font-size: 18px; }
+  .card span, .card b { font-size: 12px; }
+}
+@media (max-width: 500px) {
+  .bar { gap: 12px; }
+  .city { font-size: 12px; gap: 2px; }
+  .login svg { display: none; }
+  .login.primary { padding: 9px 11px; }
+}
+@media (max-width: 400px) {
+  .bar { gap: 9px; }
+  .brand { font-size: 20px; }
+  .city svg:first-child { display: none; }
+  .brand img { width: 24px; }
+  .login.primary { padding: 8px; font-size: 12px; }
+}

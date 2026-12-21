@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+
+test('discover shows on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Afterglow Live' })).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.getByRole('button', { name: 'Next event' }).click()
+  await expect(page.getByRole('heading', { name: 'Beyond Orbit' })).toBeVisible()
+  await page.getByRole('button', { name: 'View details' }).click()
+  await expect(page.getByRole('dialog')).toContainText('Reserved seating')
+  await page.keyboard.press('Escape')
+  await page.getByLabel('City').selectOption('Mumbai')
+  await page.getByRole('button', { name: 'Movies', exact: true }).click()
+  await page.getByLabel('Search events').fill('neon')
+  await expect(page.locator('article')).toHaveCount(1)
+  await expect(page.locator('article')).toContainText('Metro Screens')
+})
+
+test('create account, persist saved event and sign out', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  const form = page.getByRole('dialog')
+  await form.getByText('New here? Create account').click()
+  const email = randomUUID() + '@example.test'
+  const password = randomUUID()
+  await form.getByLabel('Email').fill(email)
+  await form.getByLabel('Password').fill(password)
+  await form.getByRole('button', { name: 'Create account', exact: true }).click()
+  await expect(form).toBeHidden()
+  await page.getByRole('button', { name: 'Save Beyond Orbit' }).click()
+  await expect(page.getByRole('button', { name: 'Unsave Beyond Orbit' })).toBeVisible()
+  await page.reload()
+  await page.getByLabel('Saved events').click()
+  await expect(page.locator('article')).toHaveCount(1)
+  await page.getByRole('button', { name: 'Unsave Beyond Orbit' }).click()
+  await expect(page.getByText('No saved events here yet.')).toBeVisible()
+  await page.getByRole('button', { name: 'Account' }).click()
+  await form.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+})
