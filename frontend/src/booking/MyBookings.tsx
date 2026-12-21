@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, Ticket } from 'lucide-react'
 import { read, type Session } from '../api'
 import { dateLabel, price, time } from '../catalog'
+import { Wallet } from '../tickets/Wallet'
 import { Dialog } from '../Dialog'
 import { path, route } from '../navigation'
 import { modeName, postOrder, statusLabel, type Order } from './payments'
 
 function BookingRecord({ initial, csrf }: { initial: Order; csrf: string }) {
   const [order, setOrder] = useState(initial)
+  const [wallet, setWallet] = useState(() => initial.state === 'PAID' && new URLSearchParams(location.search).get('open') === initial.id)
+  const markUsed = useCallback(() => setOrder(current => current.cancellable ? { ...current, cancellable: false } : current), [])
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -22,7 +25,7 @@ function BookingRecord({ initial, csrf }: { initial: Order; csrf: string }) {
     try {
       setOrder(await postOrder(csrf, order.id, '/' + action))
     } catch {
-      setError('Could not check this booking. Reload to see the latest status.')
+      setError('Booking could not be updated. Reload to check whether a ticket has already been used.')
     } finally {
       setBusy(false)
     }
@@ -41,12 +44,19 @@ function BookingRecord({ initial, csrf }: { initial: Order; csrf: string }) {
     </div>
     <div className="record-actions">
       <b role="status">{busy ? 'Updating…' : expired ? 'Hold ended' : statusLabel[order.state]}</b>
+      {order.state === 'PAID' && <button className="primary" disabled={busy} onClick={() => setWallet(true)}>View tickets</button>}
       {order.cancellable && <button disabled={busy} onClick={() => setConfirm(true)}>Cancel booking</button>}
       {order.active && order.state !== 'VERIFYING' && !busy && <a className="action" href={resume}>Resume checkout</a>}
       {order.state === 'REFUND_FAILED' && <button disabled={busy} onClick={() => change('retry-refund')}>Retry refund</button>}
       {((order.orderId && !order.paymentId && order.mode === 'RAZORPAY_TEST') || order.state === 'REFUND_PENDING')
         && <button className="link" disabled={busy} onClick={() => change('sync')}>Check status</button>}
     </div>
+    {wallet && <Wallet order={order} used={markUsed} close={() => {
+      setWallet(false)
+      const url = new URL(location.href)
+      url.searchParams.delete('open')
+      history.replaceState(null, '', url)
+    }} />}
     {confirm && <Dialog close={() => setConfirm(false)}>
       <div className="cancel-box">
         <h2 id="dialog-title">Cancel booking?</h2>

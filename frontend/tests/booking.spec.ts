@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 
 async function signUp(page: Page) {
@@ -149,4 +150,69 @@ test('test checkout handles dismissal, forwards signed fields and waits for serv
   await page.getByText('Back to tickets').click()
   await page.getByText('Release hold').click()
   await expect(page.getByText('Hold released.')).toBeVisible()
+})
+
+test('a downloaded ticket admits once via camera and is rejected on upload', async ({ page }) => {
+  test.setTimeout(90000)
+  const staffKey = process.env.SEATRUSH_GATE_KEY ?? readFileSync('../.local/gate-key', 'utf8').trim()
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/events/afterglow?city=Pune')
+  await page.getByRole('button', { name: /7:00 PM/ }).click()
+  await page.getByRole('link', { name: 'Select tickets' }).click()
+  const show = new URL(page.url()).searchParams.get('show')!
+  await page.getByText('Sign in to hold').click()
+  await signUp(page)
+  await page.getByText('Hold for 5 minutes').click()
+  await page.getByText('Continue to checkout').click()
+  await page.getByText('Simulate success').click()
+  await page.getByText('Open digital tickets').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.locator('canvas')).toBeVisible()
+  await dialog.getByText(/Confirmation email/).click()
+  await expect(dialog.locator('details')).toContainText('Your SeatRush test booking is confirmed.')
+  await dialog.getByText(/Confirmation email/).click()
+  const download = page.waitForEvent('download')
+  await dialog.getByText('Download ticket').click()
+  const image = await (await download).path()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.goto('/gate')
+  await page.getByLabel('Staff key').fill('wrong-key')
+  await page.getByText('Unlock scanner').click()
+  await expect(page.getByRole('alert')).toContainText('Access denied')
+  await page.getByLabel('Staff key').fill(staffKey)
+  await page.getByText('Unlock scanner').click()
+  await page.getByLabel('Showtime').selectOption(show)
+
+  // Deliver the actual downloaded PNG as a synthetic camera stream.
+  await page.evaluate(async src => {
+    const frame = new Image()
+    frame.src = src
+    await frame.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = frame.width
+    canvas.height = frame.height
+    navigator.mediaDevices.getUserMedia = async () => {
+      const stream = canvas.captureStream(8)
+      const draw = () => {
+        if (!stream.active) return
+        canvas.getContext('2d')!.drawImage(frame, 0, 0)
+        setTimeout(draw, 120)
+      }
+      draw()
+      return stream
+    }
+  }, 'data:image/png;base64,' + readFileSync(image).toString('base64'))
+  await page.getByText('Start camera').click()
+  await expect(page.getByText('Admit guest')).toBeVisible({ timeout: 12000 })
+  await page.getByLabel('Ticket image').setInputFiles({ name: 'pass.png', mimeType: 'image/png', buffer: readFileSync(image) })
+  await expect(page.getByText('Already used')).toBeVisible()
+  await expect(page.getByText(/Do not admit/)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  await page.getByText('Lock scanner').click()
+  await expect(page.getByLabel('Staff key')).toHaveValue('')
+  await page.getByLabel('My bookings').click()
+  await expect(page.getByText('Cancel booking')).toHaveCount(0)
+  await page.getByText('View tickets').click()
+  await expect(dialog.getByText(/Already admitted/)).toBeVisible()
+  await expect(dialog.locator('canvas')).toHaveCount(0)
 })

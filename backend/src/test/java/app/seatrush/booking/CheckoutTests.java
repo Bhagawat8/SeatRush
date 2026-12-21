@@ -31,6 +31,8 @@ class CheckoutTests {
     @Autowired TransactionTemplate tx;
     @Autowired JdbcClient db;
     @Autowired ObjectMapper json;
+    @Autowired TicketDelivery delivery;
+    @Autowired TicketService tickets;
 
     private HttpServer mock;
     private CheckoutService checkout;
@@ -81,7 +83,7 @@ class CheckoutTests {
         });
         mock.start();
         checkout = new CheckoutService(db, bookings, tx, new Razorpay(json,
-            "http://127.0.0.1:" + mock.getAddress().getPort() + "/v1", "rzp_test_example", "fixture", "hook", true));
+            "http://127.0.0.1:" + mock.getAddress().getPort() + "/v1", "rzp_test_example", "fixture", "hook", true), delivery);
     }
 
     @AfterEach
@@ -193,8 +195,55 @@ class CheckoutTests {
     }
 
     @Test
+    void confirmationSurvivesAnOutageAndReachesOnlyTheLocalSmtpSink() throws Exception {
+        var smtp = new org.springframework.mail.javamail.JavaMailSenderImpl();
+        smtp.setHost("127.0.0.1");
+        smtp.setDefaultEncoding("UTF-8");
+        smtp.getJavaMailProperties().setProperty("mail.smtp.localhost", "localhost");
+        smtp.getJavaMailProperties().setProperty("mail.from", "tickets@example.test");
+        smtp.getJavaMailProperties().setProperty("mail.smtp.timeout", "4000");
+        smtp.getJavaMailProperties().setProperty("mail.smtp.connectiontimeout", "2000");
+        var delivery = new TicketDelivery(db, smtp, "tickets@example.test", email, "http://localhost:5173");
+        var local = new CheckoutService(db, bookings, tx, new Razorpay(json, "", "", "", "", true), delivery);
+        local.start(id, email, "");
+        local.simulate(id, email, true);
+        smtp.setPort(0);
+        delivery.deliver();
+        var wallet = tickets.wallet(id, email);
+        assertEquals("PENDING", wallet.mail().state());
+        assertEquals(2, wallet.passes().size());
+        try (var server = new java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"));
+             var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            server.setSoTimeout(15000);
+            smtp.setPort(server.getLocalPort());
+            var received = pool.submit(() -> SmtpSink.receive(server));
+            db.sql("UPDATE confirmation_mail SET next_try=now() WHERE reservation_id=?").param(id).update();
+            delivery.deliver();
+            var message = received.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(email, message.getAllRecipients()[0].toString());
+            assertEquals(wallet.mail().subject(), message.getSubject());
+            assertTrue(message.getContent().toString().contains("/bookings?open=" + id));
+            assertFalse(message.getContent().toString().contains(wallet.passes().getFirst().code()));
+            assertEquals("SENT", tickets.wallet(id, email).mail().state());
+            delivery.deliver();
+            assertEquals(2, db.sql("SELECT attempts FROM confirmation_mail WHERE reservation_id=?")
+                .param(id).query(Integer.class).single());
+        }
+    }
+
+    @Test
+    void endedShowsCannotAdmitOrDisplayActiveCodes() {
+        checkout.start(id, email, "");
+        checkout.sync(id, email);
+        String code = tickets.wallet(id, email).passes().getFirst().code();
+        db.sql("UPDATE shows SET starts_at=now()-interval '2 days' WHERE id=?").param(show).update();
+        assertEquals("ENDED", tickets.scan(show, code, email).status());
+        assertNull(tickets.wallet(id, email).passes().getFirst().code());
+    }
+
+    @Test
     void simulatorSupportsRetriesAndCancellationOnlyBeforeShowtime() {
-        var local = new CheckoutService(db, bookings, tx, new Razorpay(json, "", "", "", "", true));
+        var local = new CheckoutService(db, bookings, tx, new Razorpay(json, "", "", "", "", true), delivery);
         local.start(id, email, "");
         assertEquals("FAILED", local.simulate(id, email, false).state());
         assertEquals("PAID", local.simulate(id, email, true).state());

@@ -31,7 +31,8 @@ class CheckoutService {
                     WHERE ri.reservation_id=r.id) AS seats,
                    (r.expires_at > clock_timestamp() AND r.released_at IS NULL
                        AND r.confirmed_at IS NULL AND s.starts_at > clock_timestamp()) AS active,
-                   (c.state='PAID' AND s.starts_at > clock_timestamp()) AS cancellable
+                   (c.state='PAID' AND s.starts_at > clock_timestamp() AND NOT EXISTS
+                        (SELECT 1 FROM tickets t WHERE t.reservation_id=r.id AND t.admitted_at IS NOT NULL)) AS cancellable
             FROM checkouts c JOIN reservations r ON r.id=c.reservation_id
             JOIN accounts a ON a.id=r.account_id JOIN shows s ON s.id=r.show_id
             JOIN events e ON e.slug=s.event_slug JOIN venues v ON v.id=s.venue_id
@@ -42,7 +43,10 @@ class CheckoutService {
     private final TransactionTemplate tx;
     private final Razorpay gateway;
 
-    CheckoutService(JdbcClient db, BookingService bookings, TransactionTemplate tx, Razorpay gateway) {
+    private final TicketDelivery delivery;
+
+    CheckoutService(JdbcClient db, BookingService bookings, TransactionTemplate tx, Razorpay gateway, TicketDelivery delivery) {
+        this.delivery = delivery;
         this.db = db;
         this.bookings = bookings;
         this.tx = tx;
@@ -139,6 +143,7 @@ class CheckoutService {
                         WHERE reservation_id=?
                         """)
                     .params(booked ? "PAID" : "REFUND_PENDING", result.id(), booked, id).update();
+                if (booked) delivery.issue(read(id, w.email), w.email);
             } else if (allAttempts || !order.state.equals("VERIFYING") || !result.state().equals("FAILED")) {
                 db.sql("UPDATE checkouts SET state=? WHERE reservation_id=?").params(result.state(), id).update();
             }
@@ -153,6 +158,8 @@ class CheckoutService {
             if (order.state.startsWith("REFUND")) return;
             if (!order.cancellable) throw new ResponseStatusException(CONFLICT);
             bookings.cancelPaid(email, id);
+            db.sql("UPDATE confirmation_mail SET state='SKIPPED' WHERE reservation_id=? AND state='PENDING'")
+                .param(id).update();
             db.sql("""
                     UPDATE checkouts SET state='REFUND_PENDING', reason='CANCELLED', next_check=now()
                     WHERE reservation_id=?

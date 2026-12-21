@@ -97,7 +97,7 @@ export function Checkout({ id, session, show, held, timer, loading, back }: Prop
           <div><b>{dateLabel(show)} · {time(show)}</b><p>{show.venue}, {show.city}</p></div>
           <div><small>{show.language} · {show.presentation}</small><b>{seats}</b></div>
         </div>
-        <div className="pay-note"><BadgeCheck size={19} />Full refund if you cancel before showtime</div>
+        <div className="pay-note"><BadgeCheck size={19} />Full refund before showtime if all tickets are unused</div>
       </article>
       <section className="pay-card pay-summary" aria-label="Payment summary" aria-busy={busy}>
         <div className="pay-mode"><LockKeyhole size={16} />{modeName(order?.mode ?? config.mode)}</div>
@@ -114,7 +114,8 @@ export function Checkout({ id, session, show, held, timer, loading, back }: Prop
             <CircleCheck size={20} />{paid ? 'Booking reference' : closed.reason === 'LATE_CAPTURE' ? 'Hold expired' : 'Cancelled'}
             <b>{id.slice(0, 8).toUpperCase()}</b>
           </div>
-          <a className="action" href={'/bookings?city=' + encodeURIComponent(show.city)}>View my bookings</a>
+          {paid && <a className="action" href={'/bookings?open=' + id}>Open digital tickets</a>}
+          <a className={paid ? 'manage-link' : 'action'} href={'/bookings?city=' + encodeURIComponent(show.city)}>View my bookings</a>
         </> : <>
           {expired ? <p role="status">Your hold has ended. Any late payment will be refunded.</p>
             : pending ? <p role="status">Waiting for payment confirmation. Check the status before paying again.</p>

@@ -23,6 +23,10 @@ class BookingTests {
     @Autowired BookingService bookings;
     @Autowired JdbcClient db;
     @Autowired BookingController controller;
+    @Autowired TicketService tickets;
+    @Autowired TicketDelivery delivery;
+    @Autowired org.springframework.transaction.support.TransactionTemplate tx;
+    @Autowired tools.jackson.databind.ObjectMapper json;
     private final String prefix = UUID.randomUUID().toString();
     private long show;
 
@@ -41,6 +45,10 @@ class BookingTests {
     @AfterEach
     void cleanup() {
         // Concurrent tests commit across connections. Limit cleanup to accounts from this invocation.
+        db.sql("""
+                DELETE FROM checkouts WHERE reservation_id IN
+                (SELECT r.id FROM reservations r JOIN accounts a ON a.id=r.account_id WHERE a.email LIKE ?)
+                """).param(prefix + "-%").update();
         db.sql("""
                 DELETE FROM reservation_items WHERE reservation_id IN
                 (SELECT r.id FROM reservations r JOIN accounts a ON a.id=r.account_id WHERE a.email LIKE ?)
@@ -153,6 +161,68 @@ class BookingTests {
         }
         assertEquals("AVAILABLE", controller.inventory(show, null).units().get(13).state());
         fails(409, () -> bookings.finish(buyer(1), hold.id(), true));
+    }
+
+    private CheckoutService paid(UUID id) {
+        var checkout = new CheckoutService(db, bookings, tx, new Razorpay(json, "", "", "", "", true), delivery);
+        checkout.start(id, buyer(1), "");
+        checkout.simulate(id, buyer(1), true);
+        checkout.simulate(id, buyer(1), true);
+        return checkout;
+    }
+
+    @Test
+    void twentyFourGatesAdmitOnlyOnceAndSecondGuestCanEnterSeparately() throws Exception {
+        var id = hold(1, 31, 32).id();
+        fails(404, () -> tickets.wallet(id, buyer(1)));
+        var checkout = paid(id);
+        fails(404, () -> tickets.wallet(id, buyer(2)));
+        var wallet = tickets.wallet(id, buyer(1));
+        assertEquals(2, wallet.passes().size());
+        String code = wallet.passes().getFirst().code();
+        assertNotEquals(code, wallet.passes().getLast().code());
+        assertEquals("PREVIEW", wallet.mail().state());
+        assertFalse(wallet.mail().body().contains(code));
+        assertEquals("WRONG_SHOW", tickets.scan(show + 1, code, buyer(2)).status());
+        assertEquals("INVALID", tickets.scan(show, "SR1:" + "0".repeat(64), buyer(2)).status());
+        var responses = race(24, i -> tickets.scan(show, code, buyer(i)));
+        assertEquals(1, responses.stream().filter(r -> r.status().equals("ADMITTED")).count());
+        assertEquals(23, responses.stream().filter(r -> r.status().equals("DUPLICATE")).count());
+        assertEquals(1, responses.stream().map(TicketService.Result::admittedAt).distinct().count());
+        assertNull(tickets.wallet(id, buyer(1)).passes().getFirst().code());
+        assertFalse(checkout.history(buyer(1)).getFirst().cancellable());
+        fails(409, () -> checkout.cancel(id, buyer(1)));
+        assertEquals("ADMITTED", tickets.scan(show, wallet.passes().getLast().code(), buyer(2)).status());
+    }
+
+    @Test
+    void cancellationAndAdmissionAreMutuallyExclusive() throws Exception {
+        var id = hold(1, 48).id();
+        var checkout = paid(id);
+        var code = tickets.wallet(id, buyer(1)).passes().getFirst().code();
+        var result = race(2, i -> {
+            if (i == 1) return tickets.scan(show, code, buyer(2)).status();
+            try { return checkout.cancel(id, buyer(1)).state(); }
+            catch (ResponseStatusException e) {
+                assertEquals(409, e.getStatusCode().value());
+                return "BLOCKED";
+            }
+        });
+        assertTrue(result.equals(List.of("ADMITTED", "BLOCKED"))
+            || result.equals(List.of("CANCELLED", "REFUNDED")), result.toString());
+    }
+
+    @Test
+    void cancelledGeneralAdmissionPassIsRejectedEvenAfterReallocation() {
+        long ga = db.sql("SELECT id FROM shows WHERE admission='GENERAL' AND starts_at > now() LIMIT 1")
+            .query(Long.class).single();
+        var id = bookings.hold(buyer(1), ga, UUID.randomUUID(), List.of(), 2).id();
+        var checkout = paid(id);
+        var old = tickets.wallet(id, buyer(1)).passes();
+        checkout.cancel(id, buyer(1));
+        fails(404, () -> tickets.wallet(id, buyer(1)));
+        bookings.hold(buyer(2), ga, UUID.randomUUID(), List.of(), 2);
+        for (var pass : old) assertEquals("CANCELLED", tickets.scan(ga, pass.code(), buyer(3)).status());
     }
 
     @Test

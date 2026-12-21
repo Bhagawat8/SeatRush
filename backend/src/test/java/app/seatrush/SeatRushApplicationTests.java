@@ -59,6 +59,9 @@ class SeatRushApplicationTests {
         api.perform(post("/api/shows/1/holds").with(csrf())).andExpect(status().isUnauthorized());
         api.perform(post("/api/shows/1/holds").with(user("guest@example.test"))).andExpect(status().isForbidden());
         api.perform(get("/api/checkout")).andExpect(status().isUnauthorized());
+        api.perform(get("/api/checkout/" + UUID.randomUUID() + "/tickets")).andExpect(status().isUnauthorized());
+        api.perform(post("/api/gate/scan").with(csrf())).andExpect(status().isUnauthorized());
+        api.perform(post("/api/gate/scan").with(user("guest@example.test"))).andExpect(status().isForbidden());
         var checkout = "/api/checkout/" + UUID.randomUUID();
         api.perform(post(checkout + "/verify").with(csrf())).andExpect(status().isUnauthorized());
         api.perform(post(checkout + "/cancel").with(user("guest@example.test"))).andExpect(status().isForbidden());

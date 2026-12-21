@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { ChevronDown, Heart, MapPin, Search, SearchX, Ticket, UserRound } from 'lucide-react'
 import { Account } from './Account'
 import { change, read, type Session, type Show } from './api'
@@ -12,6 +12,8 @@ import { path, route } from './navigation'
 import './App.css'
 import './Discovery.css'
 
+const Scanner = lazy(() => import('./tickets/Scanner').then(module => ({ default: module.Scanner })))
+
 function App() {
   const [data, setData] = useState<{ shows: Show[]; cities: string[] }>()
   const [session, setSession] = useState<Session>()
@@ -22,6 +24,7 @@ function App() {
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState('')
   const { city, slug } = route
+  const gate = location.pathname === '/gate'
   const historyPage = location.pathname === '/bookings'
   const shows = data?.shows ?? []
   const cities = data?.cities ?? [city]
@@ -43,7 +46,7 @@ function App() {
   function update(next: Filters, saved = savedOnly) {
     setFilters(next)
     setSavedOnly(saved)
-    if (!slug && !historyPage) history.replaceState(null, '', path(city, next, saved))
+    if (!slug && !historyPage && !gate) history.replaceState(null, '', path(city, next, saved))
   }
 
   async function refresh() {
@@ -72,7 +75,7 @@ function App() {
 
   function seeSaved() {
     if (!session?.email) { setAccount(true); return }
-    if (slug || historyPage) location.assign(path(city, defaults, true))
+    if (slug || historyPage || gate) location.assign(path(city, defaults, true))
     else update(defaults, !savedOnly)
   }
 
@@ -93,8 +96,8 @@ function App() {
       <label className="search"><Search size={19} />
         <input type="search" aria-label="Search events" placeholder="Search events, movies, venues"
           value={filters.q} onChange={e => update({ ...filters, q: e.target.value })}
-          onKeyDown={e => { if ((slug || historyPage) && e.key === 'Enter') location.assign(path(city, { ...defaults, q: filters.q })) }} />
-        {(slug || historyPage) && filters.q.trim() && <button className="link" onClick={() => location.assign(path(city, { ...defaults, q: filters.q }))}>Go</button>}
+          onKeyDown={e => { if ((slug || historyPage || gate) && e.key === 'Enter') location.assign(path(city, { ...defaults, q: filters.q })) }} />
+        {(slug || historyPage || gate) && filters.q.trim() && <button className="link" onClick={() => location.assign(path(city, { ...defaults, q: filters.q }))}>Go</button>}
       </label>
       <label className="city"><MapPin size={18} />{city}<ChevronDown size={16} />
         <select aria-label="City" value={city} onChange={e => location.assign(path(e.target.value, defaults, false, slug))}>
@@ -116,7 +119,9 @@ function App() {
       {error && <p role="alert">{error} <button className="link" onClick={() => location.reload()}>Reload</button></p>}
       {!session && !error && <p role="status">Loading events…</p>}
       {session && <>
-        {historyPage ? <MyBookings key={session.email} session={session} signIn={() => setAccount(true)} /> : booking ? <Booking show={booking} session={session} signIn={() => setAccount(true)} /> : slug ? (shows.length ? <Details shows={shows} back={back} {...save(slug)} /> :
+        {gate ? <Suspense fallback={<p>Loading scanner…</p>}>
+          <Scanner key={session.email} session={session} signIn={() => setAccount(true)} />
+        </Suspense> : historyPage ? <MyBookings key={session.email} session={session} signIn={() => setAccount(true)} /> : booking ? <Booking show={booking} session={session} signIn={() => setAccount(true)} /> : slug ? (shows.length ? <Details shows={shows} back={back} {...save(slug)} /> :
           <div className="empty"><h2>No upcoming shows in {city}</h2><a href={path(city)}>Browse other events</a></div>
         ) : <>
           {!!featured.length && <Spotlight featured={featured} link={link} />}
@@ -135,7 +140,7 @@ function App() {
         {account && <Account session={session} close={() => { setPending(''); setAccount(false) }} refresh={refresh} />}
       </>}
     </main>
-    <footer className="wrap">SeatRush demo · Fictional events and venues · No real payments</footer>
+    <footer className="wrap">SeatRush demo · Fictional events and venues · No real payments · <a className="manage-link" href="/gate">Staff scanner</a></footer>
   </>
 }
 

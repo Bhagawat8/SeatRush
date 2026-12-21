@@ -2,7 +2,7 @@
 
 React → same-origin /api proxy → Spring Boot → PostgreSQL
 
-The application contains account, catalog and booking packages. The [booking engine](booking.md) uses PostgreSQL transactions to arbitrate conflicting seat requests and server-sent events to notify connected viewers. The [checkout service](payments.md) verifies Razorpay test payments, confirms bookings and recovers interrupted refunds. The server owns identity and access.
+The application contains account, catalog and booking packages. The [booking engine](booking.md) uses PostgreSQL transactions to arbitrate conflicting seat requests and server-sent events to notify connected viewers. The [checkout service](payments.md) verifies Razorpay test payments, confirms bookings and recovers interrupted refunds. The server owns identity and access. [Ticket issuance and scanning](tickets.md) use the same database as checkout. A background worker delivers queued confirmation mail separately.
 
 ## Data model
 
@@ -17,7 +17,7 @@ The catalog requests a city at a time. Search and filters run on individual show
 
 The /events/{slug} route accepts city and an optional show ID. Selecting a different date or venue clears the current time. A copied link omits search and account state. A show outside the current result set triggers an unavailable message. A calendar reminder uses UTC timestamps converted from the selected show and the event duration.
 
-The dev server handles client routes. A production static host will need a fallback to index.html for /bookings and /events/*, keeping /api/* routed to Spring Boot.
+The dev server handles client routes. A production static host will need a fallback to index.html for /gate, /bookings and /events/*, keeping /api/* routed to Spring Boot.
 
 ## API contract
 

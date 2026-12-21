@@ -4,7 +4,7 @@
 
 Use the [local setup](../README.md) with the demo profile and no gateway keys. Hold tickets, continue to checkout and apply **RUSH10** for 10% off. Choose **Simulate failure**. Open **My bookings**, resume the order while the timer is running and choose **Simulate success**. Refresh to check the confirmation. Cancel before showtime and watch the seats reopen in a second browser.
 
-The simulator runs locally with fictional payments. No real payment information is collected. The demo permits full cancellations only. Older Phase 3 bookings have no payment record and remain visible in their show inventory.
+The simulator runs locally with fictional payments. No real payment information is collected. The demo permits a full cancellation before showtime only while every ticket remains unused. Older Phase 3 bookings have no payment record and remain visible in their show inventory.
 
 ## Connect Razorpay test mode
 
@@ -42,7 +42,7 @@ Browser routes below require sign-in. Send `X-CSRF-TOKEN` on POST. The ID is the
 | POST | /api/checkout/{id}/verify | Submit the three signed Razorpay checkout fields |
 | POST | /api/checkout/{id}/simulate | Local demo only, with a boolean success field |
 | POST | /api/checkout/{id}/sync | Recover payment or refund status |
-| POST | /api/checkout/{id}/cancel | Cancel before the show starts |
+| POST | /api/checkout/{id}/cancel | Cancel an unused booking before the show starts |
 | POST | /api/checkout/{id}/retry-refund | Retry a failed refund |
 
 The separate `POST /api/payments/webhook` endpoint validates the raw body against `X-Razorpay-Signature` in place of a user session.
