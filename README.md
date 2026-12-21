@@ -2,15 +2,15 @@
 
 Discover movies, concerts, sports, theatre, comedy and workshops in Pune and Mumbai. Search by venue, compare show times and prices, and save favorites to your account.
 
-**Phase 6** adds a private [admin dashboard](docs/admin.md) for event publishing, scheduling, revenue reports and live occupancy. Tickets, QR entry, email previews and checkout work with the same database. Run the entire demo locally for free with the payment simulator and private email previews. [Razorpay test mode](docs/payments.md) is optional.
+**Phase 7** adds [Ask SeatRush](docs/guide.md), personalized recommendations and natural-language search. MiniLM runs locally with the Spring Boot app. No model API key or paid service is required. Try checkout with the simulator or [Razorpay test mode](docs/payments.md).
 
-![SeatRush admin overview with test payments and live occupancy](docs/admin.jpg)
+![SeatRush search and ticket suggestions](docs/assistant.jpg)
 
 ## Try it
 
 Open [SeatRush](http://127.0.0.1:5173) while both servers are running. Choose Pune, filter by Movies and open Beyond Orbit. Create a demo account using a test email and a unique password of at least 12 characters. Save the movie and refresh to check your saved list.
 
-1. Filter for English, IMAX 3D and evening screenings. Each card shows the lowest price among matching shows.
+1. Try **Ask AI** and enter **Hindi movies for two under ₹600 total**. Follow up with **After 6 pm** and review the suggested seats. For regular discovery, filter for English, IMAX 3D and evening screenings. Each card shows the lowest price among matching shows.
 2. Open [Beyond Orbit in Pune](http://127.0.0.1:5173/events/orbit?city=Pune) to compare three theatres. Pick a date and time to review your plan.
 3. Copy the link with Share or download a calendar reminder. Anyone opening a localhost link needs the same running local demo. Calendar reminders and shared links do not reserve seats.
 4. Pick **Choose seats**, select up to six seats, then hold them for five minutes. For a concert, try **Select tickets** instead. Open the same time in a private window to watch live updates.
@@ -19,7 +19,7 @@ Open [SeatRush](http://127.0.0.1:5173) while both servers are running. Choose Pu
 
 7. Open [Admin](http://127.0.0.1:5173/admin), sign in, and use the separate private key from `.local/admin-key` on Windows. Watch a hold appear from a second browser tab. See the [dashboard walkthrough](docs/admin.md).
 
-[Checkout preview](docs/checkout.jpg) · [QR tickets and email](docs/tickets.md) · [Checkout setup and recovery](docs/payments.md) · [Interactive seat map](docs/booking.jpg) · [Booking engine and concurrency tests](docs/booking.md) · [Desktop discovery](docs/discovery.jpg) · [Mobile showtimes](docs/mobile-showtimes.jpg)
+[AI guide](docs/guide.md) · [Admin dashboard](docs/admin.md) · [Checkout preview](docs/checkout.jpg) · [QR tickets and email](docs/tickets.md) · [Checkout setup and recovery](docs/payments.md) · [Interactive seat map](docs/booking.jpg) · [Booking engine and concurrency tests](docs/booking.md) · [Desktop discovery](docs/discovery.jpg) · [Mobile showtimes](docs/mobile-showtimes.jpg)
 
 ## Windows quick start
 
@@ -65,9 +65,9 @@ In another terminal, run `cd frontend && npm ci && npm run dev`. Use a dedicated
 
 ## Checks
 
-- **Backend** runs 26 tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
+- **Backend** runs 33 tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
 - **Frontend** runs `npm run lint` and `npm run build` from frontend for linting, TypeScript checks and the production bundle.
-- **Browser** runs eleven scenarios with `npm test` from frontend with Chrome installed and the demo API running in local simulator mode. Playwright starts Vite if needed and creates test accounts and sample checkout records. Staff tests use the generated gate and admin key files or their matching environment variables. Each run consumes one demo concert place and leaves a test event archived with its show removed.
+- **Browser** runs fourteen scenarios with `npm test` from frontend with Chrome installed and the demo API running in local simulator mode. Playwright starts Vite if needed and creates test accounts and sample checkout records. Staff tests use the generated gate and admin key files or their matching environment variables. Each run consumes one demo concert place and leaves a test event archived with its show removed.
 - **Health** is available at [the local health endpoint](http://127.0.0.1:8080/actuator/health).
 
 ## Repository map
@@ -75,7 +75,7 @@ In another terminal, run `cd frontend && npm ci && npm run dev`. Use a dedicated
 | Path | Purpose |
 | --- | --- |
 | frontend | React, TypeScript, Vite and Playwright |
-| backend | Spring Boot, Spring Security, JDBC, Flyway migrations and JUnit |
+| backend | Spring Boot, Spring Security, JDBC, Flyway, local MiniLM inference and JUnit |
 | scripts | Windows development startup and database lifecycle |
 | compose.yaml | Alternative PostgreSQL development service |
 | docs | [Architecture and API](docs/architecture.md) and [image sources](docs/images.md) |

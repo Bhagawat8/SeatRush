@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { ChevronDown, Heart, MapPin, Search, SearchX, Ticket, UserRound } from 'lucide-react'
+import { ChevronDown, Heart, MapPin, Search, SearchX, Sparkles, Ticket, UserRound } from 'lucide-react'
+import { Assistant, Recommendations } from './guide/Assistant'
 import { Account } from './Account'
 import { change, read, type Session, type Show } from './api'
 import { defaults, facets, groupShows, matching, type Filters } from './catalog'
@@ -28,6 +29,7 @@ function Storefront() {
   const [error, setError] = useState('')
   const [filters, setFilters] = useState(route.filters)
   const [savedOnly, setSavedOnly] = useState(route.savedOnly)
+  const [prompt, setPrompt] = useState<string>()
   const [account, setAccount] = useState(false)
   const [saving, setSaving] = useState(false)
   const [pending, setPending] = useState('')
@@ -102,10 +104,17 @@ function Storefront() {
     <header><div className="wrap bar">
       <a className="brand" href={path(city)}><img src="/favicon.svg" alt="" />Seat<span>Rush</span></a>
       <label className="search"><Search size={19} />
-        <input type="search" aria-label="Search events" placeholder="Search events, movies, venues"
+        <input type="search" aria-label="Search events" placeholder="Search or ask for a plan" maxLength={240}
           value={filters.q} onChange={e => update({ ...filters, q: e.target.value })}
-          onKeyDown={e => { if ((slug || historyPage || gate) && e.key === 'Enter') location.assign(path(city, { ...defaults, q: filters.q })) }} />
-        {(slug || historyPage || gate) && filters.q.trim() && <button className="link" onClick={() => location.assign(path(city, { ...defaults, q: filters.q }))}>Go</button>}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              setPrompt(e.currentTarget.value.trim())
+            }
+          }} />
+        <button className="ask-launch" aria-label="Ask SeatRush" disabled={!session} onClick={() => setPrompt(filters.q.trim())}>
+          <Sparkles size={15} />Ask AI
+        </button>
       </label>
       <label className="city"><MapPin size={18} />{city}<ChevronDown size={16} />
         <select aria-label="City" value={city} onChange={e => location.assign(path(e.target.value, defaults, false, slug))}>
@@ -133,6 +142,7 @@ function Storefront() {
           <div className="empty"><h2>No upcoming shows in {city}</h2><a href={path(city)}>Browse other events</a></div>
         ) : <>
           {!!featured.length && <Spotlight featured={featured} link={link} />}
+          {exploring && <Recommendations city={city} session={session} key={JSON.stringify([city, session.email, session.saved])} ask={() => setPrompt('')} />}
           <div className="heading">
             <h2>{savedOnly ? 'Saved events' : filters.q ? 'Search results' : 'Explore events'} in {city}</h2>
             <span aria-live="polite">{groups.length} {groups.length === 1 ? 'event' : 'events'}</span>
@@ -143,8 +153,11 @@ function Storefront() {
           </div>
           {!groups.length && <div className="empty"><SearchX />
             <p>{savedOnly && !visible.length ? 'No saved events here yet.' : 'No events match these filters.'}</p>
+            {filters.q.trim() && <button className="primary" onClick={() => setPrompt(filters.q.trim())}><Sparkles size={16} />Try natural-language search</button>}
             <button className="link" onClick={() => update(defaults, false)}>Explore all events</button></div>}
         </>}
+        {prompt !== undefined && <Assistant city={city} session={session} initial={prompt} title={slug ? shows[0]?.title : undefined}
+          close={() => setPrompt(undefined)} />}
         {account && <Account session={session} close={() => { setPending(''); setAccount(false) }} refresh={refresh} />}
       </>}
     </main>

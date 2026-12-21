@@ -40,6 +40,7 @@ class SecurityConfig {
             .csrf(csrf -> csrf.ignoringRequestMatchers("/api/payments/webhook"))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/guide").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/shows/*/inventory", "/api/shows/*/stream").permitAll()
                 .requestMatchers("/api/session", "/api/accounts", "/api/shows", "/api/cities", "/actuator/health", "/error").permitAll()
                 .requestMatchers("/api/admin/**").access((authentication, context) -> {

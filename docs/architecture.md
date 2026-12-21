@@ -19,12 +19,17 @@ The /events/{slug} route accepts city and an optional show ID. Selecting a diffe
 
 The dev server handles client routes. A production static host will need a fallback to index.html for /admin, /gate, /bookings and /events/*, keeping /api/* routed to Spring Boot.
 
+## Recommendations and assistant
+
+[Ask SeatRush](guide.md) combines local semantic search with a read-only snapshot of catalogue, availability and account interests. A suggested ticket group must pass the same server-side hold checks as a manual selection.
+
 ## API contract
 
 | Method | Path | Result |
 | --- | --- | --- |
 | GET | /api/cities | Cities with upcoming shows in the next 30 days |
 | GET | /api/shows | Upcoming shows in the next 30 days ordered by time and ID. Optional city and slug parameters narrow the schedule |
+| POST | /api/guide | Guest or personalized search and ticket suggestions. Requires CSRF |
 | GET | /api/session | Current email, saved slugs and masked CSRF token |
 | POST | /api/accounts | Register with JSON email and password. Returns 201 or 409 for duplicate email |
 | POST | /api/login | Form encoded email and password. Returns 204 or 401 |

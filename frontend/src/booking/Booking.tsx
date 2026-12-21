@@ -13,6 +13,7 @@ function countdown(seconds: number) {
 
 export function Booking({ show, session, signIn }: { show: Show; session: Session; signIn: () => void }) {
 
+  const suggestion = useRef(new URLSearchParams(location.search).get('suggest'))
   const [selected, select] = useState<number[]>([])
   const [quantity, setQuantity] = useState(1)
   const [message, setMessage] = useState('')
@@ -23,6 +24,7 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
   const back = new URL(location.href)
   back.searchParams.delete('booking')
   back.searchParams.delete('checkout')
+  back.searchParams.delete('suggest')
 
   function goToCheckout(id: string | null) {
     const url = new URL(location.href)
@@ -37,6 +39,24 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
   const lastHold = useRef<string | null>(null)
   const { units, live, offline, refresh, now } = useInventory(show.id, session.email, next => {
     const current = next.find(u => u.mine && u.state === 'HELD')?.mine
+    if (suggestion.current) {
+      const suggested = suggestion.current.split(',').map(Number)
+      suggestion.current = null
+      const url = new URL(location.href)
+      url.searchParams.delete('suggest')
+      history.replaceState(null, '', url)
+      if (!current) {
+        const valid = general ? suggested.length === 1 && Number.isInteger(suggested[0]) && suggested[0] >= 1
+          && suggested[0] <= Math.min(6, next.filter(u => u.state === 'AVAILABLE').length)
+          : suggested.length <= 6 && new Set(suggested).size === suggested.length
+            && suggested.every(n => next.some(u => u.unit === n && u.state === 'AVAILABLE'))
+        if (valid) {
+          if (general) setQuantity(suggested[0])
+          else select(suggested)
+          setMessage('SeatRush suggestion · Review before placing your hold.')
+        } else setMessage('Those tickets are no longer available together. Choose again.')
+      }
+    }
     if (current) {
       if (selected.length) select([])
       request.current.key = ''
