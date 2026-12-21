@@ -1,0 +1,171 @@
+package app.seatrush.booking;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.*;
+import java.util.function.IntFunction;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.web.server.ResponseStatusException;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest(properties = {
+    "spring.flyway.default-schema=seatrush_test",
+    "spring.datasource.hikari.schema=seatrush_test"
+})
+@ActiveProfiles("demo")
+class BookingTests {
+    @Autowired BookingService bookings;
+    @Autowired JdbcClient db;
+    @Autowired BookingController controller;
+    private final String prefix = UUID.randomUUID().toString();
+    private long show;
+
+    private String buyer(int i) { return prefix + "-" + i + "@example.test"; }
+
+    @BeforeEach
+    void prepare() {
+        db.sql("""
+                INSERT INTO accounts(email, password_hash)
+                SELECT ? || '-' || n || '@example.test', 'disabled' FROM generate_series(1,24) AS n
+                """).param(prefix).update();
+        show = db.sql("SELECT id FROM shows WHERE admission='RESERVED' AND starts_at > now() ORDER BY id LIMIT 1")
+            .query(Long.class).single();
+    }
+
+    @AfterEach
+    void cleanup() {
+        // Concurrent tests commit across connections. Limit cleanup to accounts from this invocation.
+        db.sql("""
+                DELETE FROM reservation_items WHERE reservation_id IN
+                (SELECT r.id FROM reservations r JOIN accounts a ON a.id=r.account_id WHERE a.email LIKE ?)
+                """).param(prefix + "-%").update();
+        db.sql("DELETE FROM reservations WHERE account_id IN (SELECT id FROM accounts WHERE email LIKE ?)")
+            .param(prefix + "-%").update();
+        db.sql("DELETE FROM accounts WHERE email LIKE ?").param(prefix + "-%").update();
+    }
+
+    private BookingService.Receipt hold(int account, Integer... seats) {
+        return bookings.hold(buyer(account), show, UUID.randomUUID(), List.of(seats), 0);
+    }
+
+    private void fails(int status, Runnable action) {
+        var failure = assertThrows(ResponseStatusException.class, action::run);
+        assertEquals(status, failure.getStatusCode().value());
+    }
+
+    private <T> List<T> race(int count, IntFunction<T> action) throws Exception {
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CyclicBarrier(count);
+            var attempts = new ArrayList<Future<T>>();
+            for (int i = 1; i <= count; i++) {
+                int buyer = i;
+                attempts.add(pool.submit(() -> {
+                    start.await(10, TimeUnit.SECONDS);
+                    return action.apply(buyer);
+                }));
+            }
+            var results = new ArrayList<T>();
+            for (var task : attempts) results.add(task.get(30, TimeUnit.SECONDS));
+            return results;
+        }
+    }
+
+    @Test
+    void onlyOneBuyerWinsAndRepeatedConfirmationIsSafe() throws Exception {
+        var winners = race(24, i -> {
+            try { hold(i, 7); return i; }
+            catch (ResponseStatusException failure) {
+                assertEquals(409, failure.getStatusCode().value());
+                return 0;
+            }
+        }).stream().filter(i -> i != 0).toList();
+        assertEquals(1, winners.size());
+        String email = buyer(winners.getFirst());
+        var chosen = controller.inventory(show, () -> email).units().get(6);
+        assertEquals("HELD", chosen.state());
+        assertNull(controller.inventory(show, null).units().get(6).mine());
+        var confirmations = race(12, i -> bookings.finish(email, chosen.mine(), true));
+        assertTrue(confirmations.stream().allMatch(r -> r.state().equals("BOOKED") && r.id().equals(chosen.mine())));
+        assertEquals(1, db.sql("SELECT count(*) FROM reservation_items WHERE show_id=? AND unit=7 AND active")
+            .param(show).query(Integer.class).single());
+        fails(409, () -> bookings.finish(email, chosen.mine(), false));
+        fails(409, () -> hold(1, 7));
+    }
+
+    @Test
+    void contestedGroupRollsBackAndOnlyOwnerMayRelease() {
+        var first = hold(1, 2);
+        fails(409, () -> hold(2, 1, 2, 3));
+        assertEquals(List.of(1, 3), hold(2, 3, 1).units());
+        fails(404, () -> bookings.finish(buyer(2), first.id(), true));
+        fails(404, () -> bookings.finish(buyer(2), first.id(), false));
+        assertEquals("RELEASED", bookings.finish(buyer(1), first.id(), false).state());
+        assertEquals("RELEASED", bookings.finish(buyer(1), first.id(), false).state());
+        fails(409, () -> bookings.finish(buyer(1), first.id(), true));
+        assertEquals("HELD", hold(3, 2).state());
+    }
+
+    @Test
+    void expiryNeedsNoCleanupJobAndCannotReclaimNewOwnersSeat() {
+        var first = hold(1, 12, 13);
+        db.sql("UPDATE reservations SET expires_at=now()-interval '1 second' WHERE id=?").param(first.id()).update();
+        assertEquals("AVAILABLE", controller.inventory(show, null).units().get(11).state());
+        var next = hold(2, 12);
+        fails(409, () -> bookings.finish(buyer(1), first.id(), true));
+        fails(409, () -> bookings.finish(buyer(1), first.id(), false));
+        assertEquals("BOOKED", bookings.finish(buyer(2), next.id(), true).state());
+        assertEquals("HELD", hold(3, 13).state());
+    }
+
+    @Test
+    void creationRetriesUseOneIdAndPriceComesFromInventory() throws Exception {
+        UUID key = UUID.randomUUID();
+        var results = race(8, i -> bookings.hold(buyer(1), show, key, List.of(61, 1), 0));
+        assertEquals(1, results.stream().distinct().count());
+        long base = db.sql("SELECT price_paise FROM shows WHERE id=?").param(show).query(Long.class).single();
+        assertEquals(2 * base + 10000, results.getFirst().totalPaise());
+        fails(409, () -> bookings.hold(buyer(1), show, key, List.of(2), 0));
+        fails(409, () -> hold(1, 3));
+        fails(400, () -> hold(2, 99));
+        fails(400, () -> hold(2, 1, 1));
+        fails(400, () -> hold(2, 1, 2, 3, 4, 5, 6, 7));
+    }
+
+    @Test
+    void timedHoldBecomesAvailableWithoutAnyWrites() throws Exception {
+        var hold = hold(1, 14);
+        long seconds = db.sql("SELECT round(extract(epoch FROM expires_at - created_at)) FROM reservations WHERE id=?")
+            .param(hold.id()).query(Long.class).single();
+        assertEquals(300, seconds);
+        db.sql("UPDATE reservations SET expires_at=clock_timestamp()+interval '1 second' WHERE id=?")
+            .param(hold.id()).update();
+        assertEquals("HELD", controller.inventory(show, null).units().get(13).state());
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(6);
+        while (controller.inventory(show, null).units().get(13).state().equals("HELD")) {
+            assertTrue(System.nanoTime() < deadline);
+            Thread.sleep(100);
+        }
+        assertEquals("AVAILABLE", controller.inventory(show, null).units().get(13).state());
+        fails(409, () -> bookings.finish(buyer(1), hold.id(), true));
+    }
+
+    @Test
+    void generalAdmissionCannotExceedCapacity() {
+        long workshop = db.sql("SELECT id FROM shows WHERE event_slug='clay' AND starts_at > now() LIMIT 1")
+            .query(Long.class).single();
+        for (int i = 1; i <= 4; i++) {
+            var block = bookings.hold(buyer(i), workshop, UUID.randomUUID(), List.of(), 6);
+            assertEquals(6, block.units().size());
+            bookings.finish(buyer(i), block.id(), true);
+        }
+        fails(409, () -> bookings.hold(buyer(5), workshop, UUID.randomUUID(), List.of(), 1));
+        fails(400, () -> bookings.hold(buyer(5), workshop, UUID.randomUUID(), List.of(2), 0));
+        assertTrue(controller.inventory(workshop, null).units().stream().allMatch(s -> s.state().equals("BOOKED")));
+    }
+}

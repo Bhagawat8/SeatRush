@@ -56,6 +56,11 @@ class SeatRushApplicationTests {
     @Test
     void requiresCsrfAndAuthentication() throws Exception {
         api.perform(post("/api/accounts")).andExpect(status().isForbidden());
+        api.perform(post("/api/shows/1/holds").with(csrf())).andExpect(status().isUnauthorized());
+        api.perform(post("/api/shows/1/holds").with(user("guest@example.test"))).andExpect(status().isForbidden());
+        api.perform(post("/api/holds/" + UUID.randomUUID() + "/confirm-demo").with(csrf()))
+            .andExpect(status().isUnauthorized());
+        api.perform(delete("/api/holds/" + UUID.randomUUID()).with(csrf())).andExpect(status().isUnauthorized());
         api.perform(put("/api/saved/orbit").with(csrf())).andExpect(status().isUnauthorized());
         api.perform(post("/api/accounts").with(csrf()).contentType("application/json")
             .content("{\"email\":\"invalid\",\"password\":\"short\"}")).andExpect(status().isBadRequest());

@@ -4,6 +4,7 @@ import { Account } from './Account'
 import { change, read, type Session, type Show } from './api'
 import { defaults, facets, groupShows, matching, type Filters } from './catalog'
 import { EventCard, Spotlight } from './Events'
+import { Booking } from './booking/Booking'
 import { Details } from './Details'
 import { Toolbar } from './Filters'
 import { path, route } from './navigation'
@@ -73,6 +74,7 @@ function App() {
     else update(defaults, !savedOnly)
   }
 
+  const booking = new URLSearchParams(location.search).has('booking') && shows.find(s => s.id === route.selected)
   const visible = savedOnly && !slug ? shows.filter(s => session?.saved.includes(s.slug)) : shows
   const groups = groupShows(matching(visible, filters), filters.sort)
   const exploring = !savedOnly && !filters.q && filters.category === 'All'
@@ -109,7 +111,7 @@ function App() {
       {error && <p role="alert">{error} <button className="link" onClick={() => location.reload()}>Reload</button></p>}
       {!session && !error && <p role="status">Loading events…</p>}
       {session && <>
-        {slug ? (shows.length ? <Details shows={shows} back={back} {...save(slug)} /> :
+        {booking ? <Booking show={booking} session={session} signIn={() => setAccount(true)} /> : slug ? (shows.length ? <Details shows={shows} back={back} {...save(slug)} /> :
           <div className="empty"><h2>No upcoming shows in {city}</h2><a href={path(city)}>Browse other events</a></div>
         ) : <>
           {!!featured.length && <Spotlight featured={featured} link={link} />}
@@ -128,7 +130,7 @@ function App() {
         {account && <Account session={session} close={() => { setPending(''); setAccount(false) }} refresh={refresh} />}
       </>}
     </main>
-    <footer className="wrap">SeatRush demo · Fictional events and venues · No ticket sales</footer>
+    <footer className="wrap">SeatRush demo · Fictional events and venues · No real payments</footer>
   </>
 }
 

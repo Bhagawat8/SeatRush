@@ -2,9 +2,9 @@
 
 Discover movies, concerts, sports, theatre, comedy and workshops in Pune and Mumbai. Search by venue, compare show times and prices, and save favorites to your account.
 
-**Phase 2** runs locally with nine fictional events and 123 showtimes across two cities. Seat selection, holds, checkout and ticket delivery are planned. No payment keys, cloud accounts or paid services are needed.
+**Phase 3** runs locally with nine fictional events and 123 showtimes across two cities. Choose seats, hold tickets for five minutes and confirm a demo booking. Payments and ticket delivery are planned. No payment keys, cloud accounts or paid services are needed.
 
-![Discovery on desktop](docs/discovery.jpg)
+![Interactive seat selection](docs/booking.jpg)
 
 ## Try it
 
@@ -14,7 +14,9 @@ Open [SeatRush](http://127.0.0.1:5173) while both servers are running. Choose Pu
 2. Open [Beyond Orbit in Pune](http://127.0.0.1:5173/events/orbit?city=Pune) to compare three theatres. Pick a date and time to review your plan.
 3. Copy the link with Share or download a calendar reminder. Anyone opening a localhost link needs the same running local demo. Calendar reminders and shared links do not reserve seats.
 
-[Mobile showtime preview](docs/mobile-showtimes.jpg)
+4. Pick **Choose seats**, select up to six seats, then hold, release or confirm. For a concert, try **Select tickets** instead. Open the same time in a private window to watch live updates.
+
+[Booking engine and concurrency tests](docs/booking.md) · [Desktop discovery](docs/discovery.jpg) · [Mobile showtimes](docs/mobile-showtimes.jpg)
 
 ## Windows quick start
 
@@ -54,13 +56,13 @@ cd backend
 java -jar target/seatrush-*.jar
 ```
 
-In another terminal, run `cd frontend && npm ci && npm run dev`. Use a dedicated database for the demo. The demo profile adjusts show dates on startup.
+In another terminal, run `cd frontend && npm ci && npm run dev`. Use a dedicated database for the demo. The demo calendar stops shifting shows once a reservation exists. A new schedule is added on startup after the previous run ends.
 
 ## Checks
 
-- **Backend** runs four integration tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
+- **Backend** runs ten integration tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
 - **Frontend** runs `npm run lint` and `npm run build` from frontend for linting, TypeScript checks and the production bundle.
-- **Browser** runs six scenarios with `npm test` from frontend with Chrome installed and the demo API running. Playwright starts Vite if needed and creates a randomized test account.
+- **Browser** runs eight scenarios with `npm test` from frontend with Chrome installed and the demo API running. Playwright starts Vite if needed and creates test accounts and a persistent fictional booking.
 - **Health** is available at [the local health endpoint](http://127.0.0.1:8080/actuator/health).
 
 ## Repository map

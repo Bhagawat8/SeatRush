@@ -1,0 +1,72 @@
+import { expect, test, type Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+
+async function signUp(page: Page) {
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('New here? Create account').click()
+  await dialog.getByLabel('Email').fill(randomUUID() + '@example.test')
+  await dialog.getByLabel('Password').fill(randomUUID())
+  await dialog.getByRole('button', { name: 'Create account', exact: true }).click()
+  await expect(dialog).toBeHidden()
+}
+
+test('two independent viewers see a hold, release and confirmed booking live', async ({ page, browser }) => {
+  test.setTimeout(90000)
+  const viewer = await browser.newPage({ viewport: { width: 375, height: 812 } })
+  try {
+    await page.goto('/events/orbit?city=Pune')
+    await page.getByRole('button', { name: /10:00 AM/ }).click()
+    await page.getByRole('link', { name: 'Choose seats' }).click()
+    await expect(page.getByText('Live availability')).toBeVisible({ timeout: 10000 })
+    await viewer.goto(page.url())
+    await expect(viewer.getByText('Live availability')).toBeVisible({ timeout: 10000 })
+    const seat = page.locator('.seat.available').first()
+    const label = (await seat.getAttribute('aria-label'))!.split(' · ')[0]
+    const other = viewer.getByRole('button', { name: new RegExp('^' + label + ' ·') })
+    await other.click()
+    await expect(other).toHaveAccessibleName(/Selected/)
+    await seat.click()
+    await page.getByText('Sign in to hold').click()
+    await signUp(page)
+    await page.getByText('Hold for 5 minutes').click()
+    await expect(page.getByRole('timer')).toHaveText(/^(5:00|4:\d\d)$/)
+    await expect(other).toHaveAccessibleName(/Held/, { timeout: 5000 })
+    await expect(other).toBeDisabled()
+    await expect(viewer.getByText(/Another viewer took/)).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('timer')).toBeVisible()
+    await page.getByText('Release hold').click()
+    await expect(other).toBeEnabled()
+    await page.getByRole('button', { name: new RegExp('^' + label + ' · Available') }).click()
+    await page.getByText('Hold for 5 minutes').click()
+    await page.getByText('Confirm demo booking').click()
+    await expect(page.getByText('Demo booking confirmed')).toBeVisible()
+    await expect(other).toHaveAccessibleName(/Booked/)
+    await expect(other).toBeDisabled()
+    await page.reload()
+    await expect(page.getByText('Your bookings for this show')).toBeVisible()
+    await expect(page.locator('.receipts')).toContainText(label)
+    expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
+  } finally {
+    await viewer.close()
+  }
+})
+
+test('general admission quantity, limits and release on mobile', async ({ page }) => {
+  test.setTimeout(60000)
+  await page.setViewportSize({ width: 360, height: 800 })
+  await page.goto('/events/afterglow?city=Pune')
+  await page.getByRole('button', { name: /7:00 PM/ }).click()
+  await page.getByRole('link', { name: 'Select tickets' }).click()
+  const add = page.getByLabel('Add ticket')
+  for (let i = 1; i < 6; i++) await add.click()
+  await expect(add).toBeDisabled()
+  await expect(page.getByLabel('Booking summary')).toContainText('₹5,994')
+  await page.getByText('Sign in to hold').click()
+  await signUp(page)
+  await page.getByText('Hold for 5 minutes').click()
+  await expect(page.getByRole('timer')).toBeVisible()
+  await page.getByText('Release hold').click()
+  await expect(page.getByText('Hold released.')).toBeVisible()
+  await expect(page.getByRole('timer')).toHaveCount(0)
+})

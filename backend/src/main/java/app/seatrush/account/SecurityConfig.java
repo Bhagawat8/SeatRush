@@ -1,6 +1,7 @@
 package app.seatrush.account;
 
 import java.util.Locale;
+import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -32,6 +33,7 @@ class SecurityConfig {
     SecurityFilterChain security(HttpSecurity http) throws Exception {
         return http
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.GET, "/api/shows/*/inventory", "/api/shows/*/stream").permitAll()
                 .requestMatchers("/api/session", "/api/accounts", "/api/shows", "/api/cities", "/actuator/health", "/error").permitAll()
                 .anyRequest().authenticated())
             .requestCache(cache -> cache.disable())

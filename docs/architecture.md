@@ -1,15 +1,15 @@
-# Phase 2 design
+# Phase 3 design
 
 React → same-origin /api proxy → Spring Boot → PostgreSQL
 
-One application contains separate account and catalog packages. Keeping one database makes it possible to enforce transactional seat holds in a future booking package. The web app only displays API data. The server owns identity and access.
+The application contains account, catalog and booking packages. The [booking engine](booking.md) uses PostgreSQL transactions to arbitrate conflicting seat requests and server-sent events to notify connected viewers. The web app only displays API data. The server owns identity and access.
 
 ## Data model
 
 - An event describes a production. A show pairs an event with a venue, time, admission type and starting price. Each auditorium should have its own venue record in this version.
 - Shows store timestamps with time zones and prices in integer paise. The interface displays India time and rupees.
 - A user can save an event once across all shows. Only that user's authenticated session can access their saved list.
-- Flyway owns schema changes. Append new versioned migrations to db/migration. The demo profile inserts fictional shows and rolls dates forward on startup. Keep it isolated from any real inventory.
+- Flyway owns schema changes. Append new versioned migrations to db/migration. The demo profile inserts fictional shows and preserves show times after the first hold. Keep it isolated from any real inventory.
 
 ## Discovery and selection
 

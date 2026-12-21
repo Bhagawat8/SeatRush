@@ -47,10 +47,13 @@ function Plan({ selected, minimum, clear }: { selected?: Show; minimum: number; 
       <div>{dateLabel(selected)} · {time(selected)}</div>
       <div>{selected.language} · {selected.presentation}</div>
       <div className="cost">Per ticket <b>{price(selected.pricePaise)}</b></div>
-      {selected.durationMinutes && <a className="action" download={selected.slug + '.ics'} href={calendar(selected)}>
+      <a className="action" href={eventLink(selected.slug, selected.city, selected.id) + '&booking=1'}>
+        <Ticket size={17} />{selected.admission === 'RESERVED' ? 'Choose seats' : 'Select tickets'}
+      </a>
+      {selected.durationMinutes && <a className="calendar-link" download={selected.slug + '.ics'} href={calendar(selected)}>
         <CalendarPlus size={18} />Add to calendar
       </a>}
-      <small>Demo only · No seats reserved</small>
+
     </> : <>
       <p>Pick a showtime to see your venue, time and ticket price here.</p>
       <div className="cost">Tickets from <b>{price(minimum)}</b></div>
