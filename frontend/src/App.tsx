@@ -1,50 +1,64 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, Clapperboard, Drama, Heart, LayoutGrid, MapPin, Mic, Music, Palette, Search, UserRound, Volleyball } from 'lucide-react'
+import { ChevronDown, Heart, MapPin, Search, SearchX, UserRound } from 'lucide-react'
 import { Account } from './Account'
 import { change, read, type Session, type Show } from './api'
-import { Details, EventCard, Spotlight } from './Events'
+import { defaults, facets, groupShows, matching, type Filters } from './catalog'
+import { EventCard, Spotlight } from './Events'
+import { Details } from './Details'
+import { Toolbar } from './Filters'
+import { path, route } from './navigation'
 import './App.css'
-
-const filters = { All: LayoutGrid, Movies: Clapperboard, Concerts: Music, Sports: Volleyball, Theatre: Drama, Comedy: Mic, Workshops: Palette }
+import './Discovery.css'
 
 function App() {
-  const [shows, setShows] = useState<Show[]>([])
+  const [data, setData] = useState<{ shows: Show[]; cities: string[] }>()
   const [session, setSession] = useState<Session>()
   const [error, setError] = useState('')
-  const [query, setQuery] = useState('')
-  const [city, setCity] = useState('Pune')
-  const [category, setCategory] = useState('All')
-  const [slide, setSlide] = useState(0)
-  const [savedOnly, setSavedOnly] = useState(false)
+  const [filters, setFilters] = useState(route.filters)
+  const [savedOnly, setSavedOnly] = useState(route.savedOnly)
   const [account, setAccount] = useState(false)
-  const [detail, setDetail] = useState<Show>()
   const [saving, setSaving] = useState(false)
+  const [pending, setPending] = useState('')
+  const { city, slug } = route
+  const shows = data?.shows ?? []
+  const cities = data?.cities ?? [city]
 
   useEffect(() => {
     let active = true
-    Promise.all([read<Show[]>('shows'), read<Session>('session')])
-      .then(([items, user]) => {
+    const params = new URLSearchParams({ city, slug })
+    Promise.all([read<Show[]>('shows?' + params), read<Session>('session'), read<string[]>('cities')])
+      .then(([items, user, locations]) => {
         if (!active) return
-        setShows(items)
+        setData({ shows: items, cities: locations })
         setSession(user)
-        setCity(items[0]?.city ?? 'Pune')
+        if (slug && items.length) document.title = items[0].title + ' in ' + city + ' | SeatRush'
       })
       .catch(() => { if (active) setError('SeatRush is unavailable. Please check your connection.') })
     return () => { active = false }
-  }, [])
+  }, [city, slug])
 
-  async function refresh() {
-    const user = await read<Session>('session')
-    setSession(user)
-    if (!user.email) setSavedOnly(false)
+  function update(next: Filters, saved = savedOnly) {
+    setFilters(next)
+    setSavedOnly(saved)
+    if (!slug) history.replaceState(null, '', path(city, next, saved))
   }
 
-  async function toggle(slug: string) {
-    if (!session?.email) { setAccount(true); return }
+  async function refresh() {
+    let user = await read<Session>('session')
+    if (user.email && pending) {
+      await change('saved/' + pending, user.csrf, 'PUT')
+      user = await read<Session>('session')
+    }
+    setSession(user)
+    if (!user.email) update(filters, false)
+  }
+
+  async function toggle(key: string) {
+    if (!session?.email) { setPending(key); setAccount(true); return }
     if (saving) return
     setSaving(true)
     try {
-      await change('saved/' + slug, session.csrf, session.saved.includes(slug) ? 'DELETE' : 'PUT')
+      await change('saved/' + key, session.csrf, session.saved.includes(key) ? 'DELETE' : 'PUT')
       await refresh()
     } catch {
       setError('Unable to update saved events. Reload and sign in again.')
@@ -53,38 +67,38 @@ function App() {
     }
   }
 
-  function reset() {
-    setSavedOnly(false)
-    setQuery('')
-    setCategory('All')
-    setSlide(0)
+  function seeSaved() {
+    if (!session?.email) { setAccount(true); return }
+    if (slug) location.assign(path(city, defaults, true))
+    else update(defaults, !savedOnly)
   }
 
-  const cities = [...new Set(shows.map(s => s.city))]
-  const local = shows.filter(s => s.city === city)
-  const featured = local.slice(0, 3)
-  const search = query.toLowerCase().trim()
-  const matches = local.filter(s =>
-    (category === 'All' || category === s.category) &&
-    (!savedOnly || session?.saved.includes(s.slug)) &&
-    [s.title, s.category, s.venue].some(text => text.toLowerCase().includes(search)))
-  const hero = !search && !savedOnly && category === 'All' ? featured[slide] : undefined
-  const cards = hero && matches.length > 1 ? matches.filter(s => s.id !== hero.id) : matches
+  const visible = savedOnly && !slug ? shows.filter(s => session?.saved.includes(s.slug)) : shows
+  const groups = groupShows(matching(visible, filters), filters.sort)
+  const exploring = !savedOnly && !filters.q && filters.category === 'All'
+    && !facets.some(k => filters[k]) && filters.sort === defaults.sort
+  const featured = exploring ? ['afterglow', 'orbit', 'derby'].flatMap(key =>
+    groups.filter(g => g.first.slug === key)) : []
+  const link = (key: string) => path(city, filters, savedOnly, key)
+  const back = path(city, route.filters, route.savedOnly)
+  const save = (key: string) => ({ saved: !!session?.saved.includes(key), toggle: () => toggle(key) })
 
   return <>
     <header><div className="wrap bar">
-      <button className="brand" onClick={reset}><img src="/favicon.svg" alt="" />Seat<span>Rush</span></button>
+      <a className="brand" href={path(city)}><img src="/favicon.svg" alt="" />Seat<span>Rush</span></a>
       <label className="search"><Search size={19} />
-        <input type="search" aria-label="Search events" placeholder="Search events, movies, venues" value={query}
-          onChange={e => setQuery(e.target.value)} />
+        <input type="search" aria-label="Search events" placeholder="Search events, movies, venues"
+          value={filters.q} onChange={e => update({ ...filters, q: e.target.value })}
+          onKeyDown={e => { if (slug && e.key === 'Enter') location.assign(path(city, { ...defaults, q: filters.q })) }} />
+        {slug && filters.q.trim() && <button className="link" onClick={() => location.assign(path(city, { ...defaults, q: filters.q }))}>Go</button>}
       </label>
       <label className="city"><MapPin size={18} />{city}<ChevronDown size={16} />
-        <select aria-label="City" value={city} onChange={e => { reset(); setCity(e.target.value) }}>
+        <select aria-label="City" value={city} onChange={e => location.assign(path(e.target.value, defaults, false, slug))}>
+          {!cities.includes(city) && <option disabled>{city}</option>}
           {cities.map(c => <option key={c}>{c}</option>)}
         </select>
       </label>
-      <button className="saved" disabled={!session} aria-label="Saved events" aria-pressed={savedOnly}
-        onClick={() => { if (!session?.email) setAccount(true); else { reset(); setSavedOnly(!savedOnly) } }}>
+      <button className="saved" disabled={!session} aria-label="Saved events" aria-pressed={savedOnly && !slug} onClick={seeSaved}>
         <Heart size={19} /><span>Saved</span>
       </button>
       <button className="primary login" disabled={!session} onClick={() => setAccount(true)}>
@@ -95,24 +109,23 @@ function App() {
       {error && <p role="alert">{error} <button className="link" onClick={() => location.reload()}>Reload</button></p>}
       {!session && !error && <p role="status">Loading events…</p>}
       {session && <>
-        {hero && <Spotlight show={hero} open={() => setDetail(hero)} slide={slide} count={featured.length}
-          step={n => setSlide((slide + n + featured.length) % featured.length)} />}
-        <h2>{savedOnly ? 'Saved events' : search ? 'Search results' : 'Explore events'} in {city}</h2>
-        <div className="filters" aria-label="Categories">
-          {Object.entries(filters).map(([name, Icon]) =>
-            <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}>
-              <Icon size={17} />{name}
-            </button>)}
-        </div>
-        <div className="grid">
-          {cards.map(show => <EventCard key={show.id} show={show} open={() => setDetail(show)}
-            saved={session.saved.includes(show.slug)} toggle={() => toggle(show.slug)} />)}
-        </div>
-        {!cards.length && <div className="empty"><p>{savedOnly ? 'No saved events here yet.' : 'No events match these filters.'}</p>
-          <button className="link" onClick={reset}>Explore all events</button></div>}
-        {account && <Account session={session} close={() => setAccount(false)} refresh={refresh} />}
-        {detail && !account && <Details show={detail} saved={session.saved.includes(detail.slug)}
-          toggle={() => toggle(detail.slug)} close={() => setDetail(undefined)} />}
+        {slug ? (shows.length ? <Details shows={shows} back={back} {...save(slug)} /> :
+          <div className="empty"><h2>No upcoming shows in {city}</h2><a href={path(city)}>Browse other events</a></div>
+        ) : <>
+          {!!featured.length && <Spotlight featured={featured} link={link} />}
+          <div className="heading">
+            <h2>{savedOnly ? 'Saved events' : filters.q ? 'Search results' : 'Explore events'} in {city}</h2>
+            <span aria-live="polite">{groups.length} {groups.length === 1 ? 'event' : 'events'}</span>
+          </div>
+          <Toolbar shows={visible} filters={filters} set={next => update(next)} />
+          <div className="grid">
+            {groups.map(g => <EventCard key={g.first.slug} listing={g} href={link(g.first.slug)} {...save(g.first.slug)} />)}
+          </div>
+          {!groups.length && <div className="empty"><SearchX />
+            <p>{savedOnly && !visible.length ? 'No saved events here yet.' : 'No events match these filters.'}</p>
+            <button className="link" onClick={() => update(defaults, false)}>Explore all events</button></div>}
+        </>}
+        {account && <Account session={session} close={() => { setPending(''); setAccount(false) }} refresh={refresh} />}
       </>}
     </main>
     <footer className="wrap">SeatRush demo · Fictional events and venues · No ticket sales</footer>

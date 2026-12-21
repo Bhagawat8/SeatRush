@@ -26,6 +26,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SeatRushApplicationTests {
     private MockMvc api;
 
+    @Test
+    void cityScheduleIncludesEveryTheatreAndFormat() throws Exception {
+        api.perform(get("/api/cities")).andExpect(status().isOk())
+            .andExpect(jsonPath("$").value(org.hamcrest.Matchers.hasItems("Pune", "Mumbai")));
+        api.perform(get("/api/shows").param("city", "Pune").param("slug", "orbit"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].city").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("Pune"))))
+            .andExpect(jsonPath("$[*].slug").value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.is("orbit"))))
+            .andExpect(jsonPath("$[*].venue").value(org.hamcrest.Matchers.hasItems("Vista Cinemas", "Orbit Cinemas", "Grand Pavilion")))
+            .andExpect(jsonPath("$[*].presentation").value(org.hamcrest.Matchers.hasItems("2D", "3D", "IMAX 3D")))
+            .andExpect(jsonPath("$[0].durationMinutes").value(134));
+        api.perform(get("/api/shows").param("city", "Unknown")).andExpect(jsonPath("$").isEmpty());
+    }
+
     @BeforeEach
     void setup(@Autowired WebApplicationContext context) {
         api = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();

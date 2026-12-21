@@ -10,6 +10,13 @@ export type Show = {
   startsAt: string
   admission: 'GENERAL' | 'RESERVED'
   pricePaise: number
+  genre: string
+  durationMinutes: number
+  audience: string
+  highlights: string
+  area: string
+  language: string
+  presentation: string
 }
 export type Session = { email: string | null; csrf: string; saved: string[] }
 

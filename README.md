@@ -2,11 +2,19 @@
 
 Discover movies, concerts, sports, theatre, comedy and workshops in Pune and Mumbai. Search by venue, compare show times and prices, and save favorites to your account.
 
-**Phase 1** runs locally with 14 fictional shows across two cities. Seat selection, holds, checkout and ticket delivery are planned. No payment keys, cloud accounts or paid services are needed.
+**Phase 2** runs locally with nine fictional events and 123 showtimes across two cities. Seat selection, holds, checkout and ticket delivery are planned. No payment keys, cloud accounts or paid services are needed.
+
+![Discovery on desktop](docs/discovery.jpg)
 
 ## Try it
 
 Open [SeatRush](http://127.0.0.1:5173) while both servers are running. Choose Pune, filter by Movies and open Beyond Orbit. Create a demo account using a test email and a unique password of at least 12 characters. Save the movie and refresh to check your saved list.
+
+1. Filter for English, IMAX 3D and evening screenings. Each card shows the lowest price among matching shows.
+2. Open [Beyond Orbit in Pune](http://127.0.0.1:5173/events/orbit?city=Pune) to compare three theatres. Pick a date and time to review your plan.
+3. Copy the link with Share or download a calendar reminder. Anyone opening a localhost link needs the same running local demo. Calendar reminders and shared links do not reserve seats.
+
+[Mobile showtime preview](docs/mobile-showtimes.jpg)
 
 ## Windows quick start
 
@@ -50,9 +58,9 @@ In another terminal, run `cd frontend && npm ci && npm run dev`. Use a dedicated
 
 ## Checks
 
-- **Backend** runs three integration tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
+- **Backend** runs four integration tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
 - **Frontend** runs `npm run lint` and `npm run build` from frontend for linting, TypeScript checks and the production bundle.
-- **Browser** runs `npm test` from frontend with Chrome installed and the demo API running. Playwright starts Vite if needed and creates a randomized test account.
+- **Browser** runs six scenarios with `npm test` from frontend with Chrome installed and the demo API running. Playwright starts Vite if needed and creates a randomized test account.
 - **Health** is available at [the local health endpoint](http://127.0.0.1:8080/actuator/health).
 
 ## Repository map

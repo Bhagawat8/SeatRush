@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -16,19 +17,32 @@ class ShowController {
 
     record Show(long id, String slug, String title, String category, String description,
                 String image, String city, String venue, OffsetDateTime startsAt,
-                String admission, int pricePaise) {}
+                String admission, int pricePaise, String genre, Integer durationMinutes,
+                String audience, String highlights, String area, String language, String presentation) {}
+
+    @GetMapping("/api/cities")
+    List<String> cities() {
+        return db.sql("""
+                SELECT DISTINCT v.city FROM venues v JOIN shows s ON v.id = s.venue_id
+                WHERE s.starts_at > now() AND s.starts_at < now() + interval '30 days'
+                ORDER BY v.city
+                """).query(String.class).list();
+    }
 
     @GetMapping("/api/shows")
-    List<Show> upcoming() {
+    List<Show> upcoming(@RequestParam(defaultValue = "") String city,
+                        @RequestParam(defaultValue = "") String slug) {
         return db.sql("""
                 SELECT s.id, e.slug, e.title, e.category, e.description, e.image, v.city, v.name AS venue,
-                       s.starts_at, s.admission, s.price_paise
+                       s.starts_at, s.admission, s.price_paise, e.genre, e.duration_minutes, e.audience,
+                       e.highlights, v.area, s.language, s.presentation
                 FROM shows s
                 JOIN events e ON e.slug = s.event_slug
                 JOIN venues v ON v.id = s.venue_id
-                WHERE s.starts_at > now()
+                WHERE s.starts_at > now() AND s.starts_at < now() + interval '30 days'
+                  AND (:city = '' OR v.city = :city)
+                  AND (:slug = '' OR e.slug = :slug)
                 ORDER BY s.starts_at, s.id
-                LIMIT 100
-                """).query(Show.class).list();
+                """).param("city", city).param("slug", slug).query(Show.class).list();
     }
 }
