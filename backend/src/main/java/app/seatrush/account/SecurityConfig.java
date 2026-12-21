@@ -1,6 +1,10 @@
 package app.seatrush.account;
 
 import java.util.Locale;
+import java.security.MessageDigest;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.http.HttpMethod;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,13 +34,22 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, @Value("${SEATRUSH_ADMIN_KEY:}") String adminKey,
+                                 @Value("${SEATRUSH_GATE_KEY:}") String gateKey) throws Exception {
         return http
             .csrf(csrf -> csrf.ignoringRequestMatchers("/api/payments/webhook"))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/shows/*/inventory", "/api/shows/*/stream").permitAll()
                 .requestMatchers("/api/session", "/api/accounts", "/api/shows", "/api/cities", "/actuator/health", "/error").permitAll()
+                .requestMatchers("/api/admin/**").access((authentication, context) -> {
+                    String candidate = context.getRequest().getHeader("X-Admin-Key");
+                    boolean signedIn = authentication.get().getAuthorities().stream()
+                        .anyMatch(a -> "ROLE_CUSTOMER".equals(a.getAuthority()));
+                    return new AuthorizationDecision(signedIn && candidate != null
+                        && !adminKey.isBlank() && adminKey.length() >= 32 && !adminKey.equals(gateKey)
+                        && MessageDigest.isEqual(adminKey.getBytes(UTF_8), candidate.getBytes(UTF_8)));
+                })
                 .anyRequest().authenticated())
             .requestCache(cache -> cache.disable())
             .exceptionHandling(errors -> errors.authenticationEntryPoint((req, res, ex) -> res.setStatus(401)))

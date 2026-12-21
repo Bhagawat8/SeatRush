@@ -14,7 +14,15 @@ import './Discovery.css'
 
 const Scanner = lazy(() => import('./tickets/Scanner').then(module => ({ default: module.Scanner })))
 
+const Admin = lazy(() => import('./admin/Admin'))
+
 function App() {
+  return location.pathname === '/admin'
+    ? <Suspense fallback={<p>Opening dashboard…</p>}><Admin /></Suspense>
+    : <Storefront />
+}
+
+function Storefront() {
   const [data, setData] = useState<{ shows: Show[]; cities: string[] }>()
   const [session, setSession] = useState<Session>()
   const [error, setError] = useState('')
@@ -140,7 +148,7 @@ function App() {
         {account && <Account session={session} close={() => { setPending(''); setAccount(false) }} refresh={refresh} />}
       </>}
     </main>
-    <footer className="wrap">SeatRush demo · Fictional events and venues · No real payments · <a className="manage-link" href="/gate">Staff scanner</a></footer>
+    <footer className="wrap">SeatRush demo · Fictional events and venues · No real payments · <a className="manage-link" href="/gate">Staff scanner</a> · <a href="/admin" className="manage-link">Admin</a></footer>
   </>
 }
 

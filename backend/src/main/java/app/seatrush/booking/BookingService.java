@@ -13,7 +13,7 @@ import static org.springframework.http.HttpStatus.*;
 
 @Service
 public class BookingService {
-    record Receipt(UUID id, long showId, String state, Instant expiresAt, long totalPaise, List<Integer> units) {}
+    public record Receipt(UUID id, long showId, String state, Instant expiresAt, long totalPaise, List<Integer> units) {}
 
     private final JdbcClient db;
     private final ApplicationEventPublisher events;
@@ -54,7 +54,11 @@ public class BookingService {
             throw new ResponseStatusException(BAD_REQUEST);
         }
         long owner = lockAccount(email);
-        boolean general = db.sql("SELECT admission = 'GENERAL' FROM shows WHERE id = ? AND starts_at > clock_timestamp()")
+        boolean general = db.sql("""
+                SELECT s.admission = 'GENERAL' FROM shows s JOIN events e ON e.slug=s.event_slug
+                WHERE s.id=? AND e.visibility='LIVE' AND s.starts_at > clock_timestamp()
+                FOR SHARE OF e, s
+                """)
             .param(show).query(Boolean.class).optional().orElseThrow(() -> new ResponseStatusException(NOT_FOUND));
         if (general ? !requested.isEmpty() || quantity == 0 : requested.isEmpty() || quantity != 0) {
             throw new ResponseStatusException(BAD_REQUEST);

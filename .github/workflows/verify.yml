@@ -37,11 +37,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Generate a temporary scanner key
+      - name: Generate temporary staff keys
         run: |
           key="$(openssl rand -hex 32)"
           echo "::add-mask::$key"
           echo "SEATRUSH_GATE_KEY=$key" >> "$GITHUB_ENV"
+          admin="$(openssl rand -hex 32)"
+          echo "::add-mask::$admin"
+          echo "SEATRUSH_ADMIN_KEY=$admin" >> "$GITHUB_ENV"
       - name: Verify API and start demo
         working-directory: backend
         run: |

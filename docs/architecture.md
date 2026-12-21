@@ -17,7 +17,7 @@ The catalog requests a city at a time. Search and filters run on individual show
 
 The /events/{slug} route accepts city and an optional show ID. Selecting a different date or venue clears the current time. A copied link omits search and account state. A show outside the current result set triggers an unavailable message. A calendar reminder uses UTC timestamps converted from the selected show and the event duration.
 
-The dev server handles client routes. A production static host will need a fallback to index.html for /gate, /bookings and /events/*, keeping /api/* routed to Spring Boot.
+The dev server handles client routes. A production static host will need a fallback to index.html for /admin, /gate, /bookings and /events/*, keeping /api/* routed to Spring Boot.
 
 ## API contract
 
@@ -33,6 +33,10 @@ The dev server handles client routes. A production static host will need a fallb
 | GET | /actuator/health | Application and database health |
 
 Send X-CSRF-TOKEN on browser writes, including login. Only the signed payment webhook is exempt. Refresh the session after login and logout. Passwords are hashed with Spring Security PBKDF2. A restart clears in-memory sessions. Cookies are HttpOnly and SameSite=Lax, with Secure enabled by default outside the local demo.
+
+## Administration
+
+The [admin dashboard](admin.md) combines inventory, admissions and payments in one consistent database snapshot. Event edits, schedule changes and audit records commit together. Only published events appear in discovery, gate schedules and the public inventory API. The booking service rechecks publication when creating holds.
 
 ## Before public traffic
 

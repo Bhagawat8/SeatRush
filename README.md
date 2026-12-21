@@ -2,9 +2,9 @@
 
 Discover movies, concerts, sports, theatre, comedy and workshops in Pune and Mumbai. Search by venue, compare show times and prices, and save favorites to your account.
 
-**Phase 5** adds individual QR tickets, confirmation emails and a staff scanner that blocks duplicate entry. Run the entire demo locally for free with the payment simulator and private email previews. [Razorpay test mode](docs/payments.md) is optional.
+**Phase 6** adds a private [admin dashboard](docs/admin.md) for event publishing, scheduling, revenue reports and live occupancy. Tickets, QR entry, email previews and checkout work with the same database. Run the entire demo locally for free with the payment simulator and private email previews. [Razorpay test mode](docs/payments.md) is optional.
 
-![SeatRush checkout with a demo discount](docs/checkout.jpg)
+![SeatRush admin overview with test payments and live occupancy](docs/admin.jpg)
 
 ## Try it
 
@@ -14,11 +14,12 @@ Open [SeatRush](http://127.0.0.1:5173) while both servers are running. Choose Pu
 2. Open [Beyond Orbit in Pune](http://127.0.0.1:5173/events/orbit?city=Pune) to compare three theatres. Pick a date and time to review your plan.
 3. Copy the link with Share or download a calendar reminder. Anyone opening a localhost link needs the same running local demo. Calendar reminders and shared links do not reserve seats.
 4. Pick **Choose seats**, select up to six seats, then hold them for five minutes. For a concert, try **Select tickets** instead. Open the same time in a private window to watch live updates.
-
 5. Continue to checkout. Apply **RUSH10**, simulate a failure and resume from **My bookings** before the timer ends. Simulate success, select **Open digital tickets** and download a pass.
 6. Follow the [staff scanner walkthrough](docs/tickets.md) to scan the same pass twice. You can also cancel an unused booking before showtime to see the test refund and the seats reopen.
 
-[QR tickets and email](docs/tickets.md) · [Checkout setup and recovery](docs/payments.md) · [Interactive seat map](docs/booking.jpg) · [Booking engine and concurrency tests](docs/booking.md) · [Desktop discovery](docs/discovery.jpg) · [Mobile showtimes](docs/mobile-showtimes.jpg)
+7. Open [Admin](http://127.0.0.1:5173/admin), sign in, and use the separate private key from `.local/admin-key` on Windows. Watch a hold appear from a second browser tab. See the [dashboard walkthrough](docs/admin.md).
+
+[Checkout preview](docs/checkout.jpg) · [QR tickets and email](docs/tickets.md) · [Checkout setup and recovery](docs/payments.md) · [Interactive seat map](docs/booking.jpg) · [Booking engine and concurrency tests](docs/booking.md) · [Desktop discovery](docs/discovery.jpg) · [Mobile showtimes](docs/mobile-showtimes.jpg)
 
 ## Windows quick start
 
@@ -52,6 +53,7 @@ Use this option instead of the portable database. With Java 21, Node 24, OpenSSL
 ```sh
 export DB_PASSWORD="$(openssl rand -hex 24)"  # generate once and keep locally for this volume
 export SPRING_PROFILES_ACTIVE=demo
+export SEATRUSH_ADMIN_KEY="$(openssl rand -hex 32)"  # share this variable with the frontend test shell
 export SEATRUSH_GATE_KEY="$(openssl rand -hex 32)"  # share this variable with the frontend test shell
 docker compose up -d --wait db
 cd backend
@@ -63,9 +65,9 @@ In another terminal, run `cd frontend && npm ci && npm run dev`. Use a dedicated
 
 ## Checks
 
-- **Backend** runs 21 tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
+- **Backend** runs 26 tests against PostgreSQL during Maven verify, using the seatrush_test schema. Use a dedicated local database.
 - **Frontend** runs `npm run lint` and `npm run build` from frontend for linting, TypeScript checks and the production bundle.
-- **Browser** runs ten scenarios with `npm test` from frontend with Chrome installed and the demo API running in local simulator mode. Playwright starts Vite if needed and creates test accounts and sample checkout records. The gate test needs the generated .local/gate-key file or the same SEATRUSH_GATE_KEY as the API and consumes one demo concert place.
+- **Browser** runs eleven scenarios with `npm test` from frontend with Chrome installed and the demo API running in local simulator mode. Playwright starts Vite if needed and creates test accounts and sample checkout records. Staff tests use the generated gate and admin key files or their matching environment variables. Each run consumes one demo concert place and leaves a test event archived with its show removed.
 - **Health** is available at [the local health endpoint](http://127.0.0.1:8080/actuator/health).
 
 ## Repository map

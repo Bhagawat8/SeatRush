@@ -9,6 +9,15 @@ if (!$env:SEATRUSH_GATE_KEY) {
     }
     $env:SEATRUSH_GATE_KEY = (Get-Content -Raw $gateKey).Trim()
 }
+if (!$env:SEATRUSH_ADMIN_KEY) {
+    $adminKey = Join-Path $root '.local\admin-key'
+    if (!(Test-Path $adminKey)) {
+        $random = New-Object byte[] 32
+        [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($random)
+        [Convert]::ToBase64String($random) | Set-Content -Encoding ascii $adminKey
+    }
+    $env:SEATRUSH_ADMIN_KEY = (Get-Content -Raw $adminKey).Trim()
+}
 Push-Location "$PSScriptRoot\..\backend"
 try {
     & .\mvnw.cmd -B -ntp verify

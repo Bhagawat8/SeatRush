@@ -53,7 +53,7 @@ class TicketService {
                 FROM shows s JOIN events e ON e.slug=s.event_slug JOIN venues v ON v.id=s.venue_id
                 LEFT JOIN reservations r ON r.show_id=s.id AND r.cancelled_at IS NULL
                 LEFT JOIN tickets t ON t.reservation_id=r.id
-                WHERE s.starts_at + e.duration_minutes*interval '1 minute' > now()
+                WHERE e.visibility='LIVE' AND s.starts_at + e.duration_minutes*interval '1 minute' > now()
                 GROUP BY s.id, e.title, v.id ORDER BY total DESC, s.starts_at, s.id
                 """).query(Show.class).list();
     }

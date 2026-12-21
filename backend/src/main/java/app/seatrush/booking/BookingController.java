@@ -41,6 +41,7 @@ class BookingController {
                     CASE WHEN r.confirmed_at IS NULL AND r.expires_at > statement_timestamp()
                          THEN r.expires_at END AS expires_at
                 FROM inventory i JOIN shows s ON s.id = i.show_id
+                JOIN events e ON e.slug=s.event_slug AND e.visibility='LIVE'
                 LEFT JOIN reservation_items ri ON ri.show_id = i.show_id AND ri.unit = i.unit AND ri.active
                 LEFT JOIN reservations r ON r.id = ri.reservation_id
                 LEFT JOIN accounts a ON a.id = r.account_id

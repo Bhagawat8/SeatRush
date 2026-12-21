@@ -23,8 +23,8 @@ class ShowController {
     @GetMapping("/api/cities")
     List<String> cities() {
         return db.sql("""
-                SELECT DISTINCT v.city FROM venues v JOIN shows s ON v.id = s.venue_id
-                WHERE s.starts_at > now() AND s.starts_at < now() + interval '30 days'
+                SELECT DISTINCT v.city FROM venues v JOIN shows s ON v.id = s.venue_id JOIN events e ON e.slug=s.event_slug
+                WHERE e.visibility='LIVE' AND s.starts_at > now() AND s.starts_at < now() + interval '30 days'
                 ORDER BY v.city
                 """).query(String.class).list();
     }
@@ -39,7 +39,7 @@ class ShowController {
                 FROM shows s
                 JOIN events e ON e.slug = s.event_slug
                 JOIN venues v ON v.id = s.venue_id
-                WHERE s.starts_at > now() AND s.starts_at < now() + interval '30 days'
+                WHERE e.visibility='LIVE' AND s.starts_at > now() AND s.starts_at < now() + interval '30 days'
                   AND (:city = '' OR v.city = :city)
                   AND (:slug = '' OR e.slug = :slug)
                 ORDER BY s.starts_at, s.id
