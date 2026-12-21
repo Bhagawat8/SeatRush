@@ -1,6 +1,8 @@
 # SeatRush architecture
 
-React → same-origin /api proxy → Spring Boot → PostgreSQL
+React → same-origin Spring Boot service → PostgreSQL
+
+The [Docker release](operations.md) serves the compiled frontend directly from Spring Boot. During development Vite proxies /api to Spring Boot.
 
 The application contains account, catalog and booking packages. The [booking engine](booking.md) uses PostgreSQL transactions to arbitrate conflicting seat requests and server-sent events to notify connected viewers. The [checkout service](payments.md) verifies Razorpay test payments, confirms bookings and recovers interrupted refunds. The server owns identity and access. [Ticket issuance and scanning](tickets.md) use the same database as checkout. A background worker delivers queued confirmation mail separately.
 
@@ -9,7 +11,7 @@ The application contains account, catalog and booking packages. The [booking eng
 - An event describes a production. A show pairs an event with a venue, time, admission type and starting price. Each auditorium should have its own venue record in this version.
 - Shows store timestamps with time zones and prices in integer paise. The interface displays India time and rupees.
 - A user can save an event once across all shows. Only that user's authenticated session can access their saved list.
-- Flyway owns schema changes. Append new versioned migrations to db/migration. The demo profile inserts fictional shows and preserves show times after the first hold. Keep it isolated from any real inventory.
+- Flyway owns schema changes. Append new versioned migrations to db/migration. The demo and showcase profiles insert fictional shows and preserves show times after the first hold. Keep it isolated from any real inventory.
 
 ## Discovery and selection
 
@@ -45,4 +47,4 @@ The [admin dashboard](admin.md) combines inventory, admissions and payments in o
 
 ## Before public traffic
 
-Use HTTPS and one origin for the frontend and API. Use separate migration and runtime database accounts, managed secrets, abuse controls on sign-up and login, email verification, recovery, monitoring and backups. Add pagination and server-side search before increasing the catalog size. The demo has test payments and fictional inventory.
+Require HTTPS at the public edge. Before handling real customers, separate migration and runtime database identities, add email verification, recovery, off-host alerts and tested backups. The [operations guide](operations.md) covers the current single-instance controls. Add pagination and server-side search before increasing the catalog size. The demo has test payments and fictional inventory.

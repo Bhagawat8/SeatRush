@@ -1,61 +1,70 @@
 name: Verify SeatRush
-# Manual while the portfolio repository is private to limit hosted runner usage.
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
 permissions:
   contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  verify:
+  release:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
-    services:
-      postgres:
-        image: postgres:17-alpine
-        env:
-          POSTGRES_DB: seatrush
-          POSTGRES_USER: seatrush
-          POSTGRES_PASSWORD: ephemeral-ci-only
-        ports:
-          - 55432:5432
-        options: >-
-          --health-cmd "pg_isready -U seatrush"
-          --health-interval 5s --health-timeout 5s --health-retries 10
+    timeout-minutes: 18
     env:
-      DB_PASSWORD: ephemeral-ci-only
-      SPRING_PROFILES_ACTIVE: demo
+      DB_PORT: '55433'
+      DB_URL: jdbc:postgresql://127.0.0.1:55433/seatrush
+      TEST_BASE_URL: http://127.0.0.1:18080
+      COMPOSE_PROJECT_NAME: seatrush-ci
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Generate temporary staff keys
+      - name: Create one-use test credentials
         run: |
-          key="$(openssl rand -hex 32)"
-          echo "::add-mask::$key"
-          echo "SEATRUSH_GATE_KEY=$key" >> "$GITHUB_ENV"
-          admin="$(openssl rand -hex 32)"
-          echo "::add-mask::$admin"
-          echo "SEATRUSH_ADMIN_KEY=$admin" >> "$GITHUB_ENV"
-      - name: Verify API and start demo
+          for name in DB_PASSWORD SEATRUSH_GATE_KEY SEATRUSH_ADMIN_KEY; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+      - name: Start disposable PostgreSQL
+        run: |
+          docker compose --profile full config -q
+          docker compose up --wait db
+      - name: Verify API and migrations
         working-directory: backend
+        run: ./mvnw -B -ntp verify
+      - name: Build and start release image
         run: |
-          ./mvnw -B -ntp verify
-          java -jar target/seatrush-*.jar > /tmp/api.log 2>&1 &
-      - name: Build and exercise frontend
+          docker compose up -d --build --wait --wait-timeout 180 app
+          test "$(docker compose exec -T app id -u)" != 0
+          node scripts/smoke.mjs "$TEST_BASE_URL"
+      - name: Exercise production assets and real API in Chromium
         working-directory: frontend
         run: |
           npm ci
           npm run lint
-          npm run build
+          npm audit --omit=dev --audit-level=high
           npx playwright install --with-deps chromium
-          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8080/actuator/health
-          npm test
+          npm test -- --workers=1
+      - name: Inspect container health on failure
+        if: failure()
+        run: docker compose --profile full ps -a
+      - name: Tear down test stack
+        if: always()
+        run: docker compose --profile full down -v

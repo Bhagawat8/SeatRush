@@ -20,11 +20,16 @@ public class Dashboard {
     record Cash(LocalDate day, String slug, String city, String mode, long gross, long refunded,
                 long pending, long orders) {}
     record Snapshot(OffsetDateTime asOf, LocalDate today, List<Event> events, List<Venue> venues,
-                    List<Slot> shows, List<Cash> cash) {}
+                    List<Slot> shows, List<Cash> cash, ServiceMetrics service) {}
 
     private final JdbcClient db;
 
-    Dashboard(JdbcClient db) { this.db = db; }
+    private final io.micrometer.core.instrument.MeterRegistry registry;
+
+    Dashboard(JdbcClient db, io.micrometer.core.instrument.MeterRegistry registry) {
+        this.db = db;
+        this.registry = registry;
+    }
 
     // A sale must appear in the revenue and occupancy panels in the same refresh.
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -72,6 +77,6 @@ public class Dashboard {
                 GROUP BY 1,2,3,4 ORDER BY 1
                 """).param("since", today.minusDays(29).atStartOfDay(java.time.ZoneId.of("Asia/Kolkata")).toOffsetDateTime())
             .query(Cash.class).list();
-        return new Snapshot(now, today, events, venues, shows, cash);
+        return new Snapshot(now, today, events, venues, shows, cash, ServiceMetrics.read(registry));
     }
 }

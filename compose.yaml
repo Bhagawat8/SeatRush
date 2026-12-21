@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD before starting Postgres}
       POSTGRES_DB: seatrush
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:${DB_PORT:-55432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -14,5 +14,35 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  app:
+    profiles: [full]
+    build: .
+    image: seatrush:phase8
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/seatrush
+      DB_USER: seatrush
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD before starting Postgres}
+      COOKIE_SECURE: "false"
+      SEATRUSH_ORIGIN: http://127.0.0.1:${WEB_PORT:-18080}
+      SEATRUSH_ADMIN_KEY: ${SEATRUSH_ADMIN_KEY:-}
+      SEATRUSH_GATE_KEY: ${SEATRUSH_GATE_KEY:-}
+    ports:
+      - "127.0.0.1:${WEB_PORT:-18080}:8080"
+    mem_limit: 512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:rw,exec,nosuid,size=96m,mode=1777
+    stop_grace_period: 25s
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 15s
+      timeout: 6s
+      start_period: 90s
+      retries: 3
 volumes:
   pgdata:

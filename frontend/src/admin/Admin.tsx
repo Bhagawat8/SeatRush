@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Activity as Pulse, ArrowUpRight, CalendarDays, ChartNoAxesCombined, LayoutGrid, LockKeyhole, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
+import { Clock3, Cpu, ShieldAlert, Activity as Pulse, ArrowUpRight, CalendarDays, ChartNoAxesCombined, LayoutGrid, LockKeyhole, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Account } from '../Account'
 import { read, type Session } from '../api'
 import { time, unique } from '../catalog'
@@ -11,6 +11,19 @@ import './Admin.css'
 const pages = { Overview: LayoutGrid, Events: CalendarDays, Revenue: ChartNoAxesCombined, Occupancy: Pulse }
 type Page = keyof typeof pages
 const brand = <a href="/" className="brand"><img src="/favicon.svg" alt="" />Seat<span>Rush</span></a>
+
+function ServicePanel({ service }: Required<Pick<Snapshot, 'service'>>) {
+  const minutes = Math.floor(service.uptimeSeconds / 60)
+  return <section aria-label="Service health">
+    <div className="ops-line"><h2>Service health</h2><small>Since restart · {Math.floor(minutes / 60)}h {minutes % 60}m online</small></div>
+    <div className="ops-metrics">
+      <div className="ops-card"><div><Pulse />API requests</div><strong>{service.requests.toLocaleString('en-IN')}</strong><small>Excludes live streams</small></div>
+      <div className="ops-card"><div><Clock3 />Response time</div><strong>{service.meanMillis} ms</strong><small>Mean per request</small></div>
+      <div className="ops-card"><div><ShieldAlert />Server errors</div><strong>{service.errors}</strong><small>{service.limited} rate limited separately</small></div>
+      <div className="ops-card"><div><Cpu />Java heap</div><strong>{service.heapUsedMb} MiB</strong><small>Of {service.heapMaxMb} MiB available</small></div>
+    </div>
+  </section>
+}
 
 function Console({ data, save, lock, refresh, stale, busy }: {
   data: Snapshot; save: Save; lock: () => void; refresh: () => void; stale: boolean; busy: boolean
@@ -75,6 +88,7 @@ function Console({ data, save, lock, refresh, stale, busy }: {
           {overview && <Activity shows={shows} />}
         </div>}
         {!revenue && <Occupancy key={page + city} compact={overview} shows={shows} expand={() => navigate('Occupancy')} />}
+        {overview && data.service && <ServicePanel service={data.service} />}
       </>}
     </main>
   </div>

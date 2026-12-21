@@ -42,7 +42,7 @@ class Razorpay {
     Razorpay(ObjectMapper json, Environment env, @Value("${RAZORPAY_KEY_ID:}") String key,
              @Value("${RAZORPAY_KEY_SECRET:}") String secret,
              @Value("${RAZORPAY_WEBHOOK_SECRET:}") String webhookSecret) {
-        this(json, "https://api.razorpay.com/v1", key, secret, webhookSecret, env.matchesProfiles("demo"));
+        this(json, "https://api.razorpay.com/v1", key, secret, webhookSecret, env.matchesProfiles("demo", "showcase"));
     }
 
     Razorpay(ObjectMapper json, String base, String key, String secret, String webhookSecret, boolean demo) {

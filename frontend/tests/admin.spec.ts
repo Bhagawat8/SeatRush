@@ -19,6 +19,12 @@ test('admin publishes and withdraws a show, reports revenue and follows a live h
   await page.getByLabel('Admin key').fill(key)
   await page.getByText('Open dashboard').click()
   await expect(page.getByText('Live occupancy')).toBeVisible()
+  if (process.env.TEST_BASE_URL) {
+    const health = page.getByLabel('Service health')
+    await expect(health).toContainText('API requests')
+    await expect(health).toContainText(/\d+ ms/)
+    await expect(health).toContainText('MiB')
+  }
   await page.getByText('New event').click()
   await dialog.getByLabel('Event title').fill(title)
   await dialog.getByLabel('Category').selectOption('Concerts')

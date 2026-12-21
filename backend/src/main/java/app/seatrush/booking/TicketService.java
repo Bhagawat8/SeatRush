@@ -24,7 +24,7 @@ class TicketService {
 
     TicketService(JdbcClient db, Environment env) {
         this.db = db;
-        this.demo = env.matchesProfiles("demo");
+        this.demo = env.matchesProfiles("demo", "showcase");
     }
 
     Wallet wallet(UUID id, String owner) {

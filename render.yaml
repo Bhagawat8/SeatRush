@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: seatrush
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./Dockerfile
+    autoDeployTrigger: checksPass
+    healthCheckPath: /actuator/health/readiness
+    envVars:
+      - key: DB_URL
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: SEATRUSH_ADMIN_KEY
+        generateValue: true
+      - key: SEATRUSH_GATE_KEY
+        generateValue: true
+      - key: SERVER_FORWARD_HEADERS_STRATEGY
+        value: native

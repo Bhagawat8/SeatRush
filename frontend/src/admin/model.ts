@@ -16,7 +16,11 @@ type Slot = Pick<Show, 'id' | 'startsAt' | 'admission' | 'pricePaise' | 'languag
   removable: boolean
 }
 export type Cash = { day: string; slug: string; city: string; mode: string; gross: number; refunded: number; pending: number; orders: number }
-export type Snapshot = { asOf: string; today: string; events: EventInfo[]; venues: Venue[]; shows: Slot[]; cash: Cash[] }
+type ServiceMetrics = {
+  uptimeSeconds: number; requests: number; errors: number; limited: number
+  meanMillis: number; heapUsedMb: number; heapMaxMb: number
+}
+export type Snapshot = { service?: ServiceMetrics; asOf: string; today: string; events: EventInfo[]; venues: Venue[]; shows: Slot[]; cash: Cash[] }
 export type Row = Slot & { event: EventInfo; venue: Venue }
 export type Save = (path: string, method: string, body?: object) => Promise<string>
 

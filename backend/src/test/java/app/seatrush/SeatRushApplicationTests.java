@@ -40,6 +40,22 @@ class SeatRushApplicationTests {
         api.perform(get("/api/shows").param("city", "Unknown")).andExpect(jsonPath("$").isEmpty());
     }
 
+    @Test
+    void routesAndProbesHaveMinimalPublicAccess() throws Exception {
+        for (String path : java.util.List.of("/", "/admin", "/bookings", "/gate", "/events/orbit")) {
+            api.perform(get(path)).andExpect(forwardedUrl("/index.html"))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("Content-Security-Policy", org.hamcrest.Matchers.containsString("frame-ancestors 'none'")));
+        }
+        for (String group : java.util.List.of("liveness", "readiness")) {
+            api.perform(get("/actuator/health/" + group)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP")).andExpect(jsonPath("$.components").doesNotExist());
+        }
+        api.perform(get("/actuator/env").with(user("customer"))).andExpect(status().isForbidden());
+        api.perform(get("/api/admin/overview").with(user("customer"))).andExpect(status().isForbidden());
+        api.perform(get("/api/missing")).andExpect(status().isUnauthorized());
+    }
+
     @BeforeEach
     void setup(@Autowired WebApplicationContext context) {
         api = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();

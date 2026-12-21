@@ -1,6 +1,9 @@
 package app.seatrush.account;
 
 import java.util.Locale;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.security.web.csrf.CsrfFilter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
 import java.security.MessageDigest;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,15 +37,29 @@ class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, @Value("${SEATRUSH_ADMIN_KEY:}") String adminKey,
+    SecurityFilterChain security(HttpSecurity http, MeterRegistry registry, @Value("${SEATRUSH_ADMIN_KEY:}") String adminKey,
                                  @Value("${SEATRUSH_GATE_KEY:}") String gateKey) throws Exception {
         return http
+            .headers(headers -> headers
+                .contentSecurityPolicy(policy -> policy.policyDirectives(
+                    "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; " +
+                    "img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
+                    "script-src 'self' https://checkout.razorpay.com; frame-src https://*.razorpay.com; " +
+                    "connect-src 'self' https://*.razorpay.com; form-action 'self'"))
+                .addHeaderWriter(new StaticHeadersWriter("Referrer-Policy", "no-referrer"))
+                .addHeaderWriter(new StaticHeadersWriter("Permissions-Policy", "camera=(self), microphone=(), geolocation=()")))
+            .addFilterBefore(new RequestLimits(registry, java.time.Clock.systemUTC()), CsrfFilter.class)
             .csrf(csrf -> csrf.ignoringRequestMatchers("/api/payments/webhook"))
             .authorizeHttpRequests(auth -> auth
+                .requestMatchers(HttpMethod.GET, "/", "/index.html", "/favicon.svg", "/assets/**", "/images/**",
+                    "/events/*", "/events/*/", "/bookings", "/admin", "/gate",
+                    "/actuator/health/liveness", "/actuator/health/readiness").permitAll()
+                .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/actuator/**").denyAll()
                 .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/guide").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/shows/*/inventory", "/api/shows/*/stream").permitAll()
-                .requestMatchers("/api/session", "/api/accounts", "/api/shows", "/api/cities", "/actuator/health", "/error").permitAll()
+                .requestMatchers("/api/session", "/api/accounts", "/api/shows", "/api/cities", "/error").permitAll()
                 .requestMatchers("/api/admin/**").access((authentication, context) -> {
                     String candidate = context.getRequest().getHeader("X-Admin-Key");
                     boolean signedIn = authentication.get().getAuthorities().stream()
