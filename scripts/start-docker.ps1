@@ -16,7 +16,7 @@ function Read-SeatRushSecret([string]$Name) {
     return (Get-Content -LiteralPath $file -Raw).Trim()
 }
 
-$names = 'DB_PASSWORD','SEATRUSH_ADMIN_KEY','SEATRUSH_GATE_KEY','DB_PORT','WEB_PORT','TEST_BASE_URL'
+$names = 'DB_PASSWORD','SEATRUSH_ADMIN_KEY','SEATRUSH_GATE_KEY','DB_PORT','WEB_PORT','TEST_BASE_URL','SEATRUSH_TEST_STAFF','SEATRUSH_SUPPORT','SEATRUSH_OWNER'
 $previous = @{}
 foreach ($name in $names) { $previous[$name] = [Environment]::GetEnvironmentVariable($name) }
 Push-Location $root
@@ -25,6 +25,14 @@ try {
     $env:DB_PASSWORD = Read-SeatRushSecret 'p8-password'
     $env:SEATRUSH_ADMIN_KEY = Read-SeatRushSecret 'p8-admin'
     $env:SEATRUSH_GATE_KEY = Read-SeatRushSecret 'p8-gate'
+    $env:SEATRUSH_TEST_STAFF = 'true'
+    if (Test-Path .local/customer.properties) {
+        Get-Content .local/customer.properties | ForEach-Object {
+            if ($_ -match '^(SEATRUSH_SUPPORT|SEATRUSH_OWNER)=(.+)$') {
+                [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2].Trim())
+            }
+        }
+    }
     $env:DB_PORT = '55433'
     $env:WEB_PORT = '18080'
     $env:TEST_BASE_URL = 'http://127.0.0.1:18080'

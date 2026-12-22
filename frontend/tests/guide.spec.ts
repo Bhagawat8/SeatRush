@@ -62,7 +62,7 @@ test('saving a movie changes the recommendation rail and sign-out clears persona
   const form = page.getByRole('dialog')
   await form.getByText('New here? Create account').click()
   await form.getByLabel('Email').fill(randomUUID() + '@example.test')
-  await form.getByLabel('Password').fill(randomUUID())
+  await form.getByLabel('Password',{exact:true}).fill(randomUUID())
   await form.getByRole('button', { name: 'Create account', exact: true }).click()
   await expect(recs.getByText('Picked for you')).toBeVisible({ timeout: 10000 })
   await expect(recs.getByRole('link').first()).toContainText('Neon District')

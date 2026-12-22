@@ -47,7 +47,7 @@ public class Dashboard {
         var venues = db.sql("SELECT id, name, city FROM venues ORDER BY city, name").query(Venue.class).list();
         var shows = db.sql("""
                 SELECT s.id, s.event_slug AS slug, s.venue_id, s.starts_at, s.admission, s.price_paise,
-                    s.language, s.presentation, count(*) AS capacity, count(r.confirmed_at) AS sold,
+                    s.language, s.presentation, count(*) AS capacity, count(*) FILTER (WHERE i.demo_sold OR r.confirmed_at IS NOT NULL) AS sold,
                     count(*) FILTER (WHERE r.confirmed_at IS NULL AND r.expires_at > now()) AS held,
                     count(t.admitted_at) AS admitted,
                     s.starts_at > now() AND NOT EXISTS (SELECT 1 FROM reservations WHERE show_id=s.id) AS removable
@@ -62,10 +62,12 @@ public class Dashboard {
         // Payments are per order, never per seat. A refund can fall in a later period.
         var cash = db.sql("""
                 WITH flow AS (
-                    SELECT reservation_id, mode, paid_at AS posted, amount AS gross, 0 AS refunded,
+                    SELECT reservation_id, mode, paid_at AS posted,
+                        CASE WHEN paid_at >= :since THEN amount ELSE 0 END AS gross, 0 AS refunded,
                         CASE WHEN state IN ('REFUND_PENDING','REFUND_FAILED') THEN amount ELSE 0 END AS pending,
-                        1 AS orders
+                        CASE WHEN paid_at >= :since THEN 1 ELSE 0 END AS orders
                     FROM checkouts WHERE paid_at >= :since
+                        OR (paid_at IS NOT NULL AND state IN ('REFUND_PENDING','REFUND_FAILED'))
                     UNION ALL
                     SELECT reservation_id, mode, refunded_at, 0, amount, 0, 0
                     FROM checkouts WHERE refunded_at >= :since AND state='REFUNDED'

@@ -30,7 +30,12 @@ final class RequestLimits extends OncePerRequestFilter {
             counts.clear();
         }
         int count = counts.getOrDefault(key, 0);
-        if (count >= limit || (count == 0 && counts.size() >= 8192)) return false;
+        if (count == 0 && counts.size() >= 8192) {
+            // Continue serving new clients with a bounded overflow pool shared by hash bucket.
+            key = "overflow:" + Math.floorMod(key.hashCode(), 8192);
+            count = counts.getOrDefault(key, 0);
+        }
+        if (count >= limit) return false;
         counts.put(key, count + 1);
         return true;
     }
@@ -41,6 +46,8 @@ final class RequestLimits extends OncePerRequestFilter {
         String path = request.getServletPath();
         int limit = switch (path) {
             case "/api/accounts", "/api/login" -> 15;
+            case "/api/accounts/demo", "/api/accounts/complete" -> 10;
+            case "/api/accounts/recover", "/api/accounts/verify" -> 5;
             case "/api/guide" -> 60;
             default -> 0;
         };
@@ -53,7 +60,7 @@ final class RequestLimits extends OncePerRequestFilter {
             limit = 30;
         }
         long now = clock.millis();
-        if (limit > 0 && !allow(group + ":" + request.getRemoteAddr(), limit, TimeUnit.MILLISECONDS.toMinutes(now))) {
+        if (limit > 0 && !allow(group + ":" + ClientAddress.from(request), limit, TimeUnit.MILLISECONDS.toMinutes(now))) {
             rejected.increment();
             response.setHeader("Retry-After", Long.toString(60 - (now / 1000) % 60));
             response.setStatus(429);

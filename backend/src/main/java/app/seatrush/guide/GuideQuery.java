@@ -72,7 +72,8 @@ final class GuideQuery {
             }
         }
         for (var show : stock.shows()) {
-            if (text.contains(normalize(show.city()))) {
+            String cityName = normalize(show.city());
+            if (!cityName.isEmpty() && Pattern.compile("\\b" + Pattern.quote(cityName) + "\\b").matcher(text).find()) {
                 if (!city.equalsIgnoreCase(show.city())) venue = null;
                 city = show.city();
             }
@@ -106,9 +107,9 @@ final class GuideQuery {
         if (budget.find()) {
             rupees = Integer.valueOf(budget.group(2));
             strict = Set.of("under", "below", "less than").contains(Objects.toString(budget.group(1), ""));
-            total = text.matches(".*\\b(total|altogether|combined|in all|overall)\\b.*");
+            total |= text.matches(".*\\b(total|altogether|combined|in all|overall)\\b.*");
         }
-        if (text.contains("per person") || text.contains("each")) total = false;
+        if (text.contains("per person") || text.contains("per ticket") || text.contains("each")) total = false;
         if (text.contains("total budget") || text.contains("in total")) total = true;
         dates(text, stock.today());
         hours(text);
@@ -116,7 +117,7 @@ final class GuideQuery {
     }
 
     private boolean isRefinement(String text) {
-        return text.matches(".*\\b(instead|cheaper|cheapest|only|under|within|below|before|after|for|tickets?|seats?|any|no|morning|tomorrow|today|evening|afternoon|weekend|tonight|pune|mumbai|english|hindi|marathi|imax|2d|3d|rupees|total)\\b.*")
+        return text.matches(".*\\b(instead|cheaper|cheapest|only|under|within|below|before|after|for|tickets?|seats?|any|no|morning|tomorrow|today|evening|afternoon|weekend|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday|pune|mumbai|bengaluru|bangalore|delhi|english|hindi|marathi|tamil|telugu|kannada|bengali|malayalam|imax|2d|3d|rupees|total)\\b.*")
             || text.contains("₹");
     }
 
@@ -131,7 +132,10 @@ final class GuideQuery {
         }
         for (DayOfWeek d : DayOfWeek.values()) {
             if (text.contains(d.getDisplayName(TextStyle.FULL, Locale.ENGLISH).toLowerCase(Locale.ROOT))) {
-                first = last = today.with(TemporalAdjusters.nextOrSame(d));
+                String weekday = d.getDisplayName(TextStyle.FULL, Locale.ENGLISH).toLowerCase(Locale.ROOT);
+                first = last = text.contains("next " + weekday)
+                    ? today.with(TemporalAdjusters.next(DayOfWeek.MONDAY)).plusDays(d.getValue() - 1L)
+                    : today.with(TemporalAdjusters.nextOrSame(d));
             }
         }
         var day = Pattern.compile("\\b\\d{4}-\\d{2}-\\d{2}\\b").matcher(text);
@@ -150,11 +154,13 @@ final class GuideQuery {
         if (clock.find()) {
             int minutes = (Integer.parseInt(clock.group(2)) % 12 + ("pm".equals(clock.group(4)) ? 12 : 0)) * 60
                 + Integer.parseInt(Objects.toString(clock.group(3), "0"));
+            String raw = clock.group().strip();
+            String label = Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
             switch (Objects.toString(clock.group(1), "at")) {
-                case "after" -> setTime(minutes + 1, 1440, clock.group().strip());
-                case "from" -> setTime(minutes, 1440, clock.group().strip());
-                case "before" -> setTime(0, minutes, clock.group().strip());
-                default -> setTime(minutes, minutes + 1, clock.group().strip());
+                case "after" -> setTime(minutes + 1, 1440, label);
+                case "from" -> setTime(minutes, 1440, label);
+                case "before" -> setTime(0, minutes, label);
+                default -> setTime(minutes, minutes + 1, label);
             }
         }
     }

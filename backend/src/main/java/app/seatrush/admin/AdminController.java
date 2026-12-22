@@ -21,6 +21,11 @@ class AdminController {
     @GetMapping("/overview")
     Dashboard.Snapshot overview() { return dashboard.snapshot(); }
 
+    @PostMapping("/venues")
+    Map<String,String> venue(@Valid @RequestBody Venue input) {
+        return Map.of("slug", events.addVenue(input));
+    }
+
     @PostMapping("/events")
     @ResponseStatus(HttpStatus.CREATED)
     Change create(@Valid @RequestBody Details input, Principal actor) {
@@ -40,8 +45,8 @@ class AdminController {
 
     @PostMapping("/events/{slug}/shows")
     Change schedule(@PathVariable String slug, @RequestParam int revision, @Valid @RequestBody Schedule input,
-                    Principal actor) {
-        return events.schedule(slug, revision, input, actor.getName());
+                    @RequestParam(defaultValue="1") int repeat, Principal actor) {
+        return events.series(slug, revision, input, repeat, actor.getName());
     }
 
     @DeleteMapping("/events/{slug}/shows/{id}")

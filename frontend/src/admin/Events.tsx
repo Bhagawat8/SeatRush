@@ -4,7 +4,7 @@ import { dateLabel, eventLink, price, time } from '../catalog'
 import { Dialog } from '../Dialog'
 import { categories, covers, statuses, type EventInfo, type Row, type Save, type Snapshot } from './model'
 
-type Action = { kind: 'new' } | { kind: 'edit' | 'schedule' | 'publish' | 'archive'; event: EventInfo }
+type Action = { kind: 'new' | 'venue' } | { kind: 'edit' | 'schedule' | 'publish' | 'archive'; event: EventInfo }
   | { kind: 'remove'; event: EventInfo; show: Row }
 
 function Fields({ event }: { event?: EventInfo }) {
@@ -22,6 +22,7 @@ function Fields({ event }: { event?: EventInfo }) {
       {covers.map(c => <button key={c} type="button" aria-pressed={image === c} aria-label={'Use ' + c + ' cover'} onClick={() => choose(c)}>
         <img src={'/images/' + c + '.jpg'} alt="" /></button>)}
     </div></div>
+    <label className="wide">Or upload a cover · JPEG or PNG, 2 MB max<input name="upload" type="file" accept="image/jpeg,image/png" /></label>
     <input type="hidden" name="image" value={image} />
     {event?.hasShows && <small className="wide">Scheduling locks the duration. A reservation also locks the title and category.</small>}
   </>
@@ -35,15 +36,16 @@ function Schedule({ data }: { data: Snapshot }) {
     <label className="wide">Start time (IST)<input name="startsAt" type="datetime-local" required min={data.today + 'T00:00'} /></label>
     <label>Admission<select name="admission" onChange={e => select(e.target.value === 'RESERVED')}>
       <option value="GENERAL">General admission</option><option value="RESERVED">Reserved seating</option></select></label>
-    <label>Capacity<input key={String(reserved)} type="number" name="capacity" min={1} max={2000} required defaultValue={reserved ? 80 : 120} readOnly={reserved} /></label>
+    <label>Capacity<input key={String(reserved)} type="number" name="capacity" min={1} max={2000} required defaultValue={reserved ? 80 : 120} /></label>
     <label>Base price (₹)<input type="number" required min={10} max={100000} step=".01" name="price" defaultValue={499} /></label>
+    <label>Consecutive days<input type="number" name="repeat" defaultValue={1} min={1} max={14} required /></label>
     <label>Language<input name="language" maxLength={32} required defaultValue="English" /></label>
     <label className="wide">Format<input name="presentation" required maxLength={40} defaultValue="Live" /></label>
-    <small className="wide">{reserved ? '80 seats. Comfort adds ₹50 and Premium adds ₹100. ' : ''}Discovery displays the next 30 days.</small>
+    <small className="wide">{reserved ? 'Uses this auditorium’s row width and aisle. Comfort adds ₹50 and Premium adds ₹100. ' : ''}Discovery displays the next 30 days.</small>
   </>
 }
 
-const titles = { new: 'Create draft', edit: 'Save changes', schedule: 'Add show', publish: 'Publish event', archive: 'Archive event', remove: 'Remove show' }
+const titles = { venue:'Add auditorium', new: 'Create draft', edit: 'Save changes', schedule: 'Add show', publish: 'Publish event', archive: 'Archive event', remove: 'Remove show' }
 
 function Editor({ action, data, close, save, done }: { action: Action; data: Snapshot; close: () => void; save: Save; done: (slug: string) => void }) {
   const [busy, setBusy] = useState(false)
@@ -60,13 +62,24 @@ function Editor({ action, data, close, save, done }: { action: Action; data: Sna
     try {
       let slug: string
       if (kind === 'new' || kind === 'edit') {
+        const upload = fields.upload
+        delete fields.upload
+        if(upload instanceof File && upload.size) {
+          if (upload.size>2097152) throw new Error('Choose an image under 2 MB.')
+          const body = new FormData()
+          body.set('file',upload)
+          fields.image = await save('covers','POST',body)
+        }
         slug = await save(kind === 'new' ? 'events' : route + version, kind === 'new' ? 'POST' : 'PUT',
           { ...fields, durationMinutes: Number(fields.durationMinutes) })
       } else if (kind === 'schedule') {
-        const { price: rupees, ...schedule } = fields
-        slug = await save(route + '/shows' + version, 'POST', { ...schedule,
+        const { price: rupees, repeat, ...schedule } = fields
+        slug = await save(route + '/shows' + version + '&repeat=' + repeat, 'POST', { ...schedule,
           venueId: Number(fields.venueId), capacity: Number(fields.capacity), startsAt: fields.startsAt + ':00+05:30',
           pricePaise: Math.round(Number(rupees) * 100) })
+      } else if (kind === 'venue') {
+        await save('venues','POST',{...fields,width:Number(fields.width),aisle:Number(fields.aisle)})
+        slug = ''
       } else if (action.kind === 'remove') {
         slug = await save(route + '/shows/' + action.show.id + version, 'DELETE')
       } else {
@@ -85,6 +98,14 @@ function Editor({ action, data, close, save, done }: { action: Action; data: Sna
       {event && <p>{event.title}</p>}
       <div className="ops-fields">
         {(kind === 'new' || kind === 'edit') && <Fields event={event} />}
+        {kind === 'venue' && <>
+          <label>City<input required name="city" maxLength={48}/></label>
+          <label>Neighbourhood<input required name="area" maxLength={80}/></label>
+          <label>Venue name<input required name="name" maxLength={80}/></label>
+          <label>Auditorium or stand<input required name="auditorium" maxLength={40}/></label>
+          <label>Seats per row<input required type="number" min={4} max={24} name="width" defaultValue={12}/></label>
+          <label>Aisle after seat (0 for none)<input required type="number" min={0} max={23} name="aisle" defaultValue={6}/></label>
+        </>}
         {kind === 'schedule' && <Schedule data={data} />}
       </div>
       {kind === 'publish' && <p>Publish this event and open ticket sales for scheduled shows.</p>}
@@ -115,6 +136,7 @@ export function Events({ data, slots, save, creating, stop }: {
         <option value="">All statuses</option>
         {Object.entries(statuses).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
       </select>
+      <button onClick={()=>setAction({kind:'venue'})}>Add auditorium</button>
       <span>{items.length} events</span>
     </div>
     {notice && <div role="status" className="ops-toast">{notice}<button aria-label="Dismiss" onClick={() => notify('')}><X size={15} /></button></div>}

@@ -58,7 +58,7 @@ class TicketDelivery {
                 %s/bookings?open=%s
 
                 Each guest needs their own code. Keep it private.
-                You can cancel before showtime if nobody has entered.
+                You can cancel at least 2 hours before showtime if nobody has entered.
 
                 Demo only · No real charges or venue access.
                 """.formatted(order.title(), DATE.format(order.startsAt()), order.venue(), order.city(),

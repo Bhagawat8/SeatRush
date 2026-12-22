@@ -41,7 +41,7 @@ export function EventCard({ listing, href, saved, toggle }: SaveProps & { listin
         <img src={'/images/' + first.image + '.jpg'} alt="" loading="lazy" />
         <span>{first.category}</span>
       </div>
-      <small>{dateLabel(first)}{dates > 1 ? ' + ' + (dates - 1) + ' more dates' : ' · ' + time(first)}</small>
+      <small>{dateLabel(first)}{dates > 1 ? ' + ' + (dates - 1) + (dates === 2 ? ' more date' : ' more dates') : ' · ' + time(first)}</small>
       <strong>{first.title}</strong>
       <span><MapPin size={15} />{first.venue}{venues.length > 1 && ' + ' + (venues.length - 1) + ' more'}</span>
       <b>{price(minimum)} <em>onwards</em></b>

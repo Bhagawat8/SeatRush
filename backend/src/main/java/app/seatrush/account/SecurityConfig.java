@@ -4,11 +4,10 @@ import java.util.Locale;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
-import java.security.MessageDigest;
-import static java.nio.charset.StandardCharsets.UTF_8;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.http.HttpMethod;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,21 +28,34 @@ class SecurityConfig {
 
     @Bean
     UserDetailsService users(JdbcClient db) {
-        return email -> db.sql("SELECT email, password_hash FROM accounts WHERE email = ?")
+        return email -> db.sql("SELECT email, password_hash, role FROM accounts WHERE NOT disabled AND email = ?")
             .param(email.strip().toLowerCase(Locale.ROOT))
             .query((rs, row) -> User.withUsername(rs.getString("email"))
-                .password(rs.getString("password_hash")).roles("CUSTOMER").build())
+                .password(rs.getString("password_hash")).roles(rs.getString("role")).build())
             .optional().orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http, MeterRegistry registry, @Value("${SEATRUSH_ADMIN_KEY:}") String adminKey,
-                                 @Value("${SEATRUSH_GATE_KEY:}") String gateKey) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, MeterRegistry registry, IdentityService identity,
+                                 ObjectProvider<ClientRegistrationRepository> clients) throws Exception {
+        if (clients.getIfAvailable() != null) {
+            http.oauth2Login(oauth -> oauth.successHandler((req, res, auth) -> {
+                try {
+                    if (!(auth.getPrincipal() instanceof OidcUser user) || !Boolean.TRUE.equals(user.getEmailVerified()))
+                        throw new IllegalArgumentException();
+                    identity.google(user.getEmail(), req, res);
+                    res.sendRedirect("/");
+                } catch (IllegalArgumentException blocked) {
+                    req.getSession().invalidate();
+                    res.sendRedirect("/help?signin=blocked");
+                }
+            }));
+        }
         return http
             .headers(headers -> headers
                 .contentSecurityPolicy(policy -> policy.policyDirectives(
                     "default-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; " +
-                    "img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
+                    "font-src 'self' data:; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
                     "script-src 'self' https://checkout.razorpay.com; frame-src https://*.razorpay.com; " +
                     "connect-src 'self' https://*.razorpay.com; form-action 'self'"))
                 .addHeaderWriter(new StaticHeadersWriter("Referrer-Policy", "no-referrer"))
@@ -59,15 +71,12 @@ class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/guide").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/shows/*/inventory", "/api/shows/*/stream").permitAll()
-                .requestMatchers("/api/session", "/api/accounts", "/api/shows", "/api/cities", "/error").permitAll()
-                .requestMatchers("/api/admin/**").access((authentication, context) -> {
-                    String candidate = context.getRequest().getHeader("X-Admin-Key");
-                    boolean signedIn = authentication.get().getAuthorities().stream()
-                        .anyMatch(a -> "ROLE_CUSTOMER".equals(a.getAuthority()));
-                    return new AuthorizationDecision(signedIn && candidate != null
-                        && !adminKey.isBlank() && adminKey.length() >= 32 && !adminKey.equals(gateKey)
-                        && MessageDigest.isEqual(adminKey.getBytes(UTF_8), candidate.getBytes(UTF_8)));
-                })
+                .requestMatchers("/api/session", "/api/accounts", "/api/accounts/demo", "/api/accounts/recover", "/api/accounts/complete", "/api/support", "/api/shows", "/api/cities", "/error").permitAll()
+                .requestMatchers("/api/admin/roles").hasRole("ADMIN")
+                .requestMatchers("/api/admin/**").hasAnyRole("ADMIN", "ORGANIZER")
+                .requestMatchers("/api/gate/**").hasAnyRole("ADMIN", "STAFF")
+                .requestMatchers("/api", "/api/**").authenticated()
+                .requestMatchers(HttpMethod.GET, "/**").permitAll()
                 .anyRequest().authenticated())
             .requestCache(cache -> cache.disable())
             .exceptionHandling(errors -> errors.authenticationEntryPoint((req, res, ex) -> res.setStatus(401)))

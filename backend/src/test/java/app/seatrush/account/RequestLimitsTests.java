@@ -10,6 +10,15 @@ class RequestLimitsTests {
     private static final java.time.Clock CLOCK = java.time.Clock.fixed(java.time.Instant.EPOCH, java.time.ZoneOffset.UTC);
 
     @Test
+    void saturationDoesNotLockOutEveryNewAddress() {
+        var limits = new RequestLimits(new SimpleMeterRegistry(), CLOCK);
+        for (int i=0; i<8192; i++) assertTrue(limits.allow("login:"+i,1,100));
+        assertTrue(limits.allow("login:new",1,100));
+        assertFalse(limits.allow("login:new",1,100));
+        assertFalse(limits.allow("login:12",1,100));
+    }
+
+    @Test
     void bucketsAreIndependentAndExpire() {
         var limits = new RequestLimits(new SimpleMeterRegistry(), CLOCK);
         assertTrue(limits.allow("a", 1, 100));

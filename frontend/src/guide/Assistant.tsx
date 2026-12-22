@@ -57,7 +57,7 @@ export function Recommendations({ city, session, ask: open }: Props & { ask: () 
       {answer.picks.map(p => <a key={p.show.id} href={href(p)}>
         <img src={'/images/' + p.show.image + '.jpg'} alt="" loading="lazy" />
         <div><small>{p.reason}</small><strong>{p.show.title}</strong>
-          <span>{dateLabel(p.show)} · {time(p.show)} · {price(p.totalPaise)}</span></div>
+          <span>{dateLabel(p.show)} · {time(p.show)}</span><b>{price(p.totalPaise)}</b></div>
       </a>)}
     </div> : <button className="picks-hint" onClick={open}>Tell me your budget, group size and when you want to go.</button>}
   </section>
@@ -131,11 +131,20 @@ export function Assistant({ city, session, initial, close, title }: Panel) {
   }
   const starters = [title ? 'Two tickets for ' + title : 'Hindi movies for two under ₹600 total',
     'Something creative to do with my hands', 'Concerts this weekend', 'How do refunds work?']
-  const followUps = last?.picks.length ? ['For two', 'Cheapest first', 'After 6 pm'] : ['Any date', 'Any time', 'Any budget']
+  const activeFilters = last?.filters ?? []
+  const displayCity = activeFilters[0] || city
+  const hasPartyTwo = activeFilters.includes('2 tickets')
+  const hasAfterSix = activeFilters.some(f => f.toLowerCase() === 'after 6 pm')
+  const hasBudget = activeFilters.some(f => /^(Under|Up to) ₹/.test(f))
+  const hasDate = activeFilters.some(f => /^\d{4}-\d{2}-\d{2}$|^Weekend ·/.test(f))
+  const hasTime = activeFilters.some(f => /^(Morning|Afternoon|Evening|Night|After |Before |From |At )/.test(f))
+  const followUps = last?.picks.length
+    ? [!hasPartyTwo && 'For two', !activeFilters.includes('Lowest price') && 'Cheapest first', !hasAfterSix && 'After 6 pm'].filter(Boolean) as string[]
+    : [hasDate && 'Any date', hasTime && 'Any time', hasBudget && 'Any budget'].filter(Boolean) as string[]
   return <Dialog close={close}>
     <div className="guide">
       <div className="guide-title"><div><Sparkles size={22} /></div>
-        <div><h2 id="dialog-title">Ask SeatRush</h2><small>Booking assistant · {city}</small></div>
+        <div><h2 id="dialog-title">Ask SeatRush</h2><small>Booking assistant · {displayCity}</small></div>
       </div>
       <div className="guide-thread" ref={thread}>
         {!messages.length && !pending && <div className="guide-welcome">
@@ -167,7 +176,7 @@ export function Assistant({ city, session, initial, close, title }: Panel) {
           <button type="button" onClick={reset}><RotateCcw size={13} />New search</button>
           {last && !pending && !limit && !last.bookings && followUps.map(s => <button key={s} type="button" onClick={() => send(s)}>{s}</button>)}
         </div>}
-        <div><input aria-label="Ask about events" maxLength={240} value={draft} disabled={limit}
+        <div><input id="guide-prompt" name="prompt" aria-label="Ask about events" maxLength={240} value={draft} disabled={limit}
           onChange={e => edit(e.target.value)} placeholder={limit ? 'Start a new search' : 'Ask about events, seats or tickets…'} />
           <button className="primary" disabled={!!pending || !draft.trim() || limit} aria-label="Send message"><ArrowUp size={18} /></button></div>
       </form>

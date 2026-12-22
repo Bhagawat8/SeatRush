@@ -26,6 +26,7 @@ test('combine filters on the same screening, preserve filters and reset', async 
 test('choose theatre and time, reopen selection and clear stale choices', async ({ page }) => {
   await page.goto('/events/orbit?city=Pune')
   await expect(page.getByRole('heading', { name: 'Beyond Orbit', exact: true })).toBeVisible()
+  await page.getByLabel('Show dates').getByRole('button').nth(1).click()
   await page.getByLabel('Choose theatre').selectOption('Vista Cinemas')
   await expect(page.locator('.venue')).toHaveCount(1)
   await page.getByRole('button', { name: /7:00 PM/ }).click()
@@ -39,7 +40,7 @@ test('choose theatre and time, reopen selection and clear stale choices', async 
   await page.getByLabel('Choose theatre').selectOption('Orbit Cinemas')
   await expect(plan).not.toContainText('Vista Cinemas')
   await page.getByRole('button', { name: /10:00 AM/ }).click()
-  await page.getByLabel('Show dates').getByRole('button').nth(1).click()
+  await page.getByLabel('Show dates').getByRole('button').nth(2).click()
   await expect(plan).toContainText('Pick a showtime')
   await expect(page).not.toHaveURL(/show=/)
   await page.goto('/events/orbit?city=Mumbai&show=9999999')

@@ -152,7 +152,10 @@ export function Details({ shows, back, saved, toggle }: SaveProps & { shows: Sho
         })}
         <section className="about"><h2>About {event.title}</h2><p>{event.highlights || event.description}</p></section>
       </div>
-      <Plan selected={selected} minimum={Math.min(...onDate.filter(s => !venue || s.venue === venue).map(s => s.pricePaise))}
+      <Plan selected={selected} minimum={(() => {
+        const prices = onDate.filter(s => !venue || s.venue === venue).map(s => s.pricePaise)
+        return prices.length ? Math.min(...prices) : 0
+      })()}
         clear={() => choose()} />
     </div>
   </>

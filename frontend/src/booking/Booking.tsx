@@ -136,8 +136,8 @@ export function Booking({ show, session, signIn }: { show: Show; session: Sessio
       <div className="layout-panel">
         {general ? <Quantity count={held.length || count} left={available.length} cost={units[0].pricePaise}
           set={n => { setQuantity(n); setMessage('') }} locked={!!holdId || busy || offline} /> :
-          <SeatMap units={units} selected={chosen.map(u => u.unit)} locked={!!holdId || busy || offline} toggle={toggle} front={front} />}
-        <div className="capacity">{available.length} of {units.length} available · Up to 6 per booking</div>
+          <SeatMap pick={ids=>{ select(ids); setMessage('Seats selected together. Review before holding.') }} units={units} selected={chosen.map(u => u.unit)} locked={!!holdId || busy || offline} toggle={toggle} front={front} />}
+        <div className="capacity">{available.length} of {units.length} available · Up to 6 per booking{available.length > 0 && available.length / units.length <= .1 ? ' · Almost sold out' : ''}</div>
       </div>
       <aside aria-label="Booking summary" className="summary">
         <div className="summary-heading"><Ticket size={21} />Booking summary</div>

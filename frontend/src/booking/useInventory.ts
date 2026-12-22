@@ -5,6 +5,9 @@ export type Unit = {
   label: string
   tier: string
   pricePaise: number
+  accessible:boolean
+  aisleBefore:boolean
+  centerOffset:number
   state: 'AVAILABLE' | 'HELD' | 'BOOKED'
   mine: string | null
   expiresAt: string | null
@@ -48,7 +51,7 @@ export function useInventory(show: number, account: string | null, onUpdate: (un
     void refresh()
     window.addEventListener('focus', refresh)
     const fallback = window.setInterval(() => {
-      if (stream.readyState !== EventSource.OPEN || document.visibilityState === 'visible') void refresh()
+      if (stream.readyState !== EventSource.OPEN) void refresh()
     }, 12000)
     const tick = window.setInterval(() => setNow(Date.now() + offset.current), 500)
     return () => {

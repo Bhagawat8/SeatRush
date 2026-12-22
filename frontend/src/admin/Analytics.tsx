@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Armchair, ArrowRight, Banknote, Download, IndianRupee, ScanLine, Ticket, Undo2, Wallet } from 'lucide-react'
-import { dateLabel, price, time, unique } from '../catalog'
+import { day as localDay, dateLabel, price, time, unique } from '../catalog'
 import { net, number, percent, sum, type Cash, type EventInfo, type Row } from './model'
 
 function exportReport(records: Cash[], events: EventInfo[], days: string[]) {
@@ -124,14 +124,14 @@ export function Occupancy({ shows, compact, expand }: { shows: Row[]; compact: b
   const [search, change] = useState('')
   const [day, setDay] = useState('')
   const [limit, setLimit] = useState(12)
-  const matches = shows.filter(s => (!day || dateLabel(s) === day) &&
+  const matches = shows.filter(s => (!day || localDay(s) === day) &&
     [s.event.title, s.venue.name, '#' + s.id].join(' ').toLowerCase().includes(search.trim().toLowerCase()))
   return <article className="ops-card ops-occupancy">
     <div className="ops-line"><h2>Show activity</h2>
       {compact ? <button className="link" onClick={expand}>All shows <ArrowRight size={15} /></button> :
         <div className="ops-tools"><input type="search" aria-label="Find show" placeholder="Event, venue or #ID" value={search} onChange={e => change(e.target.value)} />
           <select aria-label="Show date" value={day} onChange={e => setDay(e.target.value)}><option value="">All dates</option>
-            {unique(shows.map(s => dateLabel(s))).sort().map(d => <option key={d}>{d}</option>)}</select></div>}
+            {unique(shows.map(localDay)).sort().map(d => <option key={d} value={d}>{dateLabel({startsAt: d + "T12:00:00+05:30"})}</option>)}</select></div>}
     </div>
     {!matches.length && <p>No matching published shows.</p>}
     {matches.slice(0, compact ? 5 : limit).map(s => <div key={s.id} className="ops-slot">

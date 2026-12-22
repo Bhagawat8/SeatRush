@@ -30,7 +30,7 @@ public class BookingService {
 
     private List<Integer> lockUnits(long show, List<Integer> units) {
         return db.sql("""
-                SELECT unit FROM inventory WHERE show_id = :show AND unit IN (:units)
+                SELECT unit FROM inventory WHERE NOT demo_sold AND show_id = :show AND unit IN (:units)
                 ORDER BY unit FOR UPDATE
                 """).param("show", show).param("units", units).query(Integer.class).list();
     }
@@ -38,7 +38,7 @@ public class BookingService {
     private List<Integer> allocateGeneral(long show, int count) {
         return db.sql("""
                 SELECT i.unit FROM inventory i
-                WHERE i.show_id = :show AND NOT EXISTS (
+                WHERE i.show_id = :show AND NOT i.demo_sold AND NOT EXISTS (
                     SELECT 1 FROM reservation_items ri JOIN reservations r ON r.id = ri.reservation_id
                     WHERE ri.show_id = :show AND ri.unit = i.unit AND ri.active
                       AND (r.confirmed_at IS NOT NULL OR r.expires_at > statement_timestamp()))

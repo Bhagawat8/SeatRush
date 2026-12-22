@@ -229,9 +229,13 @@ class BookingTests {
     void generalAdmissionCannotExceedCapacity() {
         long workshop = db.sql("SELECT id FROM shows WHERE event_slug='clay' AND starts_at > now() LIMIT 1")
             .query(Long.class).single();
-        for (int i = 1; i <= 4; i++) {
-            var block = bookings.hold(buyer(i), workshop, UUID.randomUUID(), List.of(), 6);
-            assertEquals(6, block.units().size());
+        int free = (int)controller.inventory(workshop, null).units().stream().filter(s -> s.state().equals("AVAILABLE")).count();
+        assertTrue(free>0 && free<=24);
+        for (int i = 1; free>0; i++) {
+            int take = Math.min(free,6);
+            free -= take;
+            var block = bookings.hold(buyer(i), workshop, UUID.randomUUID(), List.of(), take);
+            assertEquals(take, block.units().size());
             bookings.finish(buyer(i), block.id(), true);
         }
         fails(409, () -> bookings.hold(buyer(5), workshop, UUID.randomUUID(), List.of(), 1));

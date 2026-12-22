@@ -21,7 +21,9 @@ class AccountController {
     private final JdbcClient db;
     private final PasswordEncoder encoder;
 
-    AccountController(JdbcClient db, PasswordEncoder encoder) {
+    private final IdentityService identity;
+    AccountController(JdbcClient db, PasswordEncoder encoder, IdentityService identity) {
+        this.identity = identity;
         this.db = db;
         this.encoder = encoder;
     }
@@ -30,16 +32,20 @@ class AccountController {
                         @NotBlank @Size(min = 12, max = 128) String password) {
         @Override public String toString() { return "Registration[redacted]"; }
     }
-    record Session(String email, String csrf, List<String> saved) {}
+    record Session(String email, String csrf, List<String> saved, String name, String phone, boolean verified,
+                   boolean demo, String role, boolean google, boolean mail) {}
 
     @GetMapping("/session")
     Session session(Principal user, CsrfToken token) {
-        if (user == null) return new Session(null, token.getToken(), List.of());
+        if (user == null) return new Session(null, token.getToken(), List.of(), "", "", false, false, "", identity.googleEnabled(), identity.mailEnabled());
         var saved = db.sql("""
                 SELECT event_slug FROM saved_events s JOIN accounts a ON s.account_id = a.id
                 WHERE a.email = ? ORDER BY s.event_slug
                 """).param(user.getName()).query(String.class).list();
-        return new Session(user.getName(), token.getToken(), saved);
+        return db.sql("SELECT display_name, phone, verified, demo, role FROM accounts WHERE email=? AND NOT disabled")
+            .param(user.getName()).query((r,n) -> new Session(user.getName(),token.getToken(),saved,r.getString(1),r.getString(2),
+                r.getBoolean(3),r.getBoolean(4),r.getString(5),identity.googleEnabled(),identity.mailEnabled())).optional()
+            .orElseGet(() -> session(null, token));
     }
 
     // Default validation warnings include the submitted field values.
@@ -50,6 +56,7 @@ class AccountController {
 
     @PostMapping("/accounts")
     ResponseEntity<Void> register(@Valid @RequestBody Registration form) {
+        if (form.email().toLowerCase(Locale.ROOT).endsWith(".invalid")) return ResponseEntity.badRequest().build();
         int created = db.sql("""
                 INSERT INTO accounts(email, password_hash) VALUES (?, ?)
                 ON CONFLICT (email) DO NOTHING

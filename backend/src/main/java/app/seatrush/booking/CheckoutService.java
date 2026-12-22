@@ -17,7 +17,7 @@ class CheckoutService {
                  String state, String paymentId, String refundId, String reason,
                  String title, String venue, String city, String slug, String image, long showId,
                  OffsetDateTime startsAt, OffsetDateTime expiresAt, String seats,
-                 boolean active, boolean cancellable) {}
+                 boolean active, boolean cancellable, String coupon) {}
     record Callback(String razorpay_order_id, String razorpay_payment_id, String razorpay_signature) {}
     private record Work(Order order, String email, UUID refundKey) {}
 
@@ -31,8 +31,8 @@ class CheckoutService {
                     WHERE ri.reservation_id=r.id) AS seats,
                    (r.expires_at > clock_timestamp() AND r.released_at IS NULL
                        AND r.confirmed_at IS NULL AND s.starts_at > clock_timestamp()) AS active,
-                   (c.state='PAID' AND s.starts_at > clock_timestamp() AND NOT EXISTS
-                        (SELECT 1 FROM tickets t WHERE t.reservation_id=r.id AND t.admitted_at IS NOT NULL)) AS cancellable
+                   (c.state='PAID' AND s.starts_at >= clock_timestamp()+interval '2 hours' AND NOT EXISTS
+                        (SELECT 1 FROM tickets t WHERE t.reservation_id=r.id AND t.admitted_at IS NOT NULL)) AS cancellable, c.coupon
             FROM checkouts c JOIN reservations r ON r.id=c.reservation_id
             JOIN accounts a ON a.id=r.account_id JOIN shows s ON s.id=r.show_id
             JOIN events e ON e.slug=s.event_slug JOIN venues v ON v.id=s.venue_id
@@ -72,25 +72,47 @@ class CheckoutService {
         return new Work(read(id, email), email, key);
     }
 
+    record Quote(String code, long discount, long total) {}
+
+    Quote quote(UUID id, String email, String raw) {
+        String code=raw.strip().toUpperCase(java.util.Locale.ROOT);
+        if (code.length()>24) throw new ResponseStatusException(BAD_REQUEST);
+        long total = db.sql("""
+            SELECT sum(i.price_paise) FROM reservation_items i JOIN reservations r ON i.reservation_id=r.id
+            JOIN accounts a ON a.id=r.account_id WHERE i.active AND r.id=? AND a.email=?
+              AND r.expires_at>clock_timestamp() AND r.confirmed_at IS NULL GROUP BY r.id
+            """).params(id,email).query(Long.class).optional().orElseThrow(()->new ResponseStatusException(CONFLICT));
+        if(code.isEmpty()) return new Quote("",0,total);
+        int percent = db.sql("""
+            SELECT percent_off FROM coupons c WHERE code=? AND expires_at>clock_timestamp() AND minimum_paise<=?
+              AND usage_limit>(SELECT count(*) FROM checkouts k JOIN reservations r ON r.id=k.reservation_id
+                 WHERE k.coupon=c.code AND (k.payment_id IS NOT NULL OR
+                   (r.expires_at>clock_timestamp() AND r.released_at IS NULL)))
+            """).params(code,total).query(Integer.class).optional().orElseThrow(()->new ResponseStatusException(BAD_REQUEST));
+        return new Quote(code,total*percent/100,total);
+    }
+
     Order start(UUID id, String email, String coupon) {
-        boolean promo = "RUSH10".equalsIgnoreCase(coupon);
-        if (!promo && !coupon.isBlank()) throw new ResponseStatusException(BAD_REQUEST);
         UUID receipt = UUID.randomUUID();
-        // Lease creation before the network request. Only the winning receipt can publish an order.
-        int claimed = db.sql("""
-                INSERT INTO checkouts(reservation_id, mode, state, amount, discount, receipt, next_check)
-                SELECT r.id, :mode, 'CREATING', t.total-t.saving, t.saving, :receipt, now()+interval '20 seconds'
-                FROM reservations r JOIN accounts a ON a.id=r.account_id
-                CROSS JOIN LATERAL (
-                    SELECT sum(price_paise) AS total, CASE WHEN :promo THEN sum(price_paise)/10 ELSE 0 END AS saving
-                    FROM reservation_items WHERE reservation_id=r.id AND active
-                ) t
-                WHERE r.id=:id AND a.email=:email AND r.released_at IS NULL AND r.confirmed_at IS NULL
-                    AND r.expires_at > clock_timestamp() AND t.total > 0
-                ON CONFLICT (reservation_id) DO UPDATE SET receipt=excluded.receipt, next_check=excluded.next_check
-                WHERE checkouts.state='CREATING' AND checkouts.next_check <= now() AND checkouts.mode=excluded.mode
-                """).param("mode", gateway.mode()).param("receipt", receipt).param("promo", promo)
-            .param("id", id).param("email", email).update();
+        String mode=gateway.mode();
+        // Serialize coupon allocation, then release locks before making any network call.
+        int claimed = tx.execute(status -> {
+            db.sql("SELECT r.id FROM reservations r JOIN accounts a ON r.account_id=a.id WHERE r.id=? AND a.email=? FOR UPDATE OF r")
+              .params(id,email).query(UUID.class).optional().orElseThrow(()->new ResponseStatusException(NOT_FOUND));
+            if(db.sql("SELECT EXISTS (SELECT FROM checkouts WHERE reservation_id=?)").param(id).query(Boolean.class).single()) {
+                return db.sql("""
+                    UPDATE checkouts SET receipt=?, next_check=now()+interval '20 seconds'
+                    WHERE reservation_id=? AND state='CREATING' AND next_check<=now() AND mode=?
+                    """).params(receipt,id,mode).update();
+            }
+            if (!coupon.isBlank()) db.sql("SELECT code FROM coupons WHERE code=? FOR UPDATE")
+                .param(coupon.strip().toUpperCase(java.util.Locale.ROOT)).query(String.class).optional();
+            var q=quote(id,email,coupon);
+            return db.sql("""
+                INSERT INTO checkouts(reservation_id, mode, state, amount, discount, receipt, next_check,coupon)
+                VALUES (?,?,'CREATING',?,?,?,now()+interval '20 seconds',NULLIF(?,''))
+                """).params(id,mode,q.total-q.discount,q.discount,receipt,q.code).update();
+        });
         Order order = read(id, email);
         if (!order.mode.equals(gateway.mode())) throw new ResponseStatusException(CONFLICT);
         if (claimed == 0) {

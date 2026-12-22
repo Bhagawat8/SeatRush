@@ -36,7 +36,14 @@ if (base.protocol === 'https:') assert.match(cookie, /; Secure/i)
 assert.ok((await session.json()).csrf)
 const shows = await (await get('/api/shows?city=Pune')).json()
 assert.ok(shows.length > 0, 'Empty Pune demo programme')
-for (const path of ['/api/admin/overview', '/api/checkout', '/actuator/env', '/actuator/metrics', '/.env']) {
+for (const path of ['/api/admin/overview', '/api/checkout', '/actuator/env', '/actuator/metrics']) {
   await get(path, 401)
 }
+
+for (const path of ['/.env', '/nonexistent-page', '/a/path/that/is/missing']) {
+  const missing = await get(path, 404)
+  assert.match(await missing.text(), /Back to events/)
+}
+assert.match(home.headers.get('content-security-policy'), /font-src 'self' data:/)
+
 console.log('SeatRush smoke checks passed on ' + base.origin)

@@ -5,6 +5,7 @@ export type Order = {
   orderId: string | null
   amount: number
   discount: number
+  coupon?: string
   state: 'CREATING' | 'OPEN' | 'FAILED' | 'VERIFYING' | 'PAID' | 'REFUND_PENDING' | 'REFUND_FAILED' | 'REFUNDED'
   paymentId: string | null
   refundId: string | null
@@ -82,4 +83,9 @@ export async function openRazorpay(key: string, order: Order) {
       handler: resolve, modal: { ondismiss: () => resolve(null) },
     }).open()
   })
+}
+
+export function includedFees(total:number) {
+  const fee = Math.round(total * 0.02)
+  return {fee, gst:Math.round(fee * 0.18)}
 }

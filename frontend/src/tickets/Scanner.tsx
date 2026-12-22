@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, CircleCheck, CircleX, ImageUp, LockKeyhole, ScanLine } from 'lucide-react'
 import jsQR from 'jsqr'
-import type { Session } from '../api'
+import { change, type Session } from '../api'
 import { dateLabel, time } from '../catalog'
 import './Tickets.css'
 
@@ -68,7 +68,6 @@ function CameraFeed({ found, unavailable }: { found: (value: string) => void; un
 }
 
 export function Scanner({ session, signIn }: { session: Session; signIn: () => void }) {
-  const key = useRef('')
   const file = useRef<HTMLInputElement>(null)
   const [shows, setShows] = useState<Show[]>()
   const [selected, setSelected] = useState(0)
@@ -79,7 +78,6 @@ export function Scanner({ session, signIn }: { session: Session; signIn: () => v
   const show = shows?.find(s => s.id === selected)
 
   function lock() {
-    key.current = ''
     setCamera(false)
     setSelected(0)
     setResult(undefined)
@@ -90,7 +88,7 @@ export function Scanner({ session, signIn }: { session: Session; signIn: () => v
   async function request<T>(action: string, code?: string): Promise<T> {
     const response = await fetch('/api/gate/' + action, {
       method: code ? 'POST' : 'GET',
-      headers: { 'X-Gate-Key': key.current, 'Content-Type': 'application/json', 'X-CSRF-TOKEN': session.csrf },
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': session.csrf },
       body: code ? JSON.stringify({ showId: selected, code }) : undefined,
       signal: AbortSignal.timeout(10000),
     })
@@ -99,15 +97,14 @@ export function Scanner({ session, signIn }: { session: Session; signIn: () => v
     return response.json()
   }
 
-  async function unlock(candidate: string) {
-    key.current = candidate.trim()
+  async function unlock() {
     setError('')
     setBusy(true)
     try {
       setShows(await request<Show[]>('shows'))
     } catch {
       lock()
-      setError('Access denied or unavailable. Check your staff key and session.')
+      setError('Access denied or unavailable. Check your staff session.')
     } finally { setBusy(false) }
   }
 
@@ -150,19 +147,15 @@ export function Scanner({ session, signIn }: { session: Session; signIn: () => v
 
   return <section className="gate">
     <div className="pay-title"><h1>Gate scanner</h1>
-      {shows && <button disabled={busy} onClick={lock}><LockKeyhole size={16} />Lock scanner</button>}
+      {shows && <button disabled={busy} onClick={async () => { lock(); await change('logout',session.csrf,'POST'); sessionStorage.removeItem('passes'); location.reload() }}><LockKeyhole size={16} />Lock scanner</button>}
     </div>
     {!session.email ? <button className="primary" onClick={signIn}>Sign in for staff access</button>
-      : !shows ? <form className="pay-card" onSubmit={e => {
+      : !['STAFF','ADMIN'].includes(session.role) ? <p role="alert">Staff access required.</p> : !shows ? <form className="pay-card" onSubmit={e => {
         e.preventDefault()
-        const form = e.currentTarget
-        void unlock(String(new FormData(form).get('key')))
-        form.reset()
+        void unlock()
       }}>
         <ScanLine size={36} />
         <h2>Staff access</h2>
-        <p>Enter the private key for this gate. It stays in this tab until you lock or reload.</p>
-        <label>Staff key<input type="password" name="key" autoComplete="off" required /></label>
         <button className="primary" disabled={busy}>Unlock scanner</button>
       </form> : <>
         <label className="gate-select">Showtime

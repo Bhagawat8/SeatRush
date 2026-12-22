@@ -61,16 +61,16 @@ class AdminTests {
     }
 
     @Test
-    void adminRequiresSignInSeparateKeyAndCsrf() throws Exception {
+    void adminRequiresRoleAndCsrf() throws Exception {
         String path = "/api/admin/overview";
         api.perform(get(path).header("X-Admin-Key", admin)).andExpect(status().isUnauthorized());
         api.perform(get(path).with(user(email).roles("CUSTOMER"))).andExpect(status().isForbidden());
-        api.perform(get(path).with(user(email).roles("CUSTOMER")).header("X-Admin-Key", gate)).andExpect(status().isForbidden());
-        api.perform(get(path).with(user(email).roles("CUSTOMER")).header("X-Admin-Key", admin))
+        api.perform(get(path).with(user(email).roles("USER")).header("X-Admin-Key", admin)).andExpect(status().isForbidden());
+        api.perform(get(path).with(user(email).roles("ADMIN")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.events").isArray());
-        api.perform(post("/api/admin/events").with(user(email).roles("CUSTOMER")).header("X-Admin-Key", admin))
+        api.perform(post("/api/admin/events").with(user(email).roles("ADMIN")))
             .andExpect(status().isForbidden());
-        api.perform(post("/api/admin/events").with(user(email).roles("CUSTOMER")).with(csrf()).header("X-Admin-Key", admin)
+        api.perform(post("/api/admin/events").with(user(email).roles("ADMIN")).with(csrf())
             .contentType("application/json").content("{}")).andExpect(status().isBadRequest());
     }
 
@@ -99,8 +99,8 @@ class AdminTests {
         var b = manager.create(details, email);
         manager.schedule(a.slug(), 1, slot(date), email);
         assertThrows(EventManager.Conflict.class, () -> manager.edit(a.slug(), 1, details, email));
-        assertThrows(EventManager.Conflict.class, () -> manager.schedule(b.slug(), 1, slot(date.plusMinutes(74)), email));
-        manager.schedule(b.slug(), 1, new EventManager.Schedule(venue, date.plusMinutes(75),
+        assertThrows(EventManager.Conflict.class, () -> manager.schedule(b.slug(), 1, slot(date.plusMinutes(94)), email));
+        manager.schedule(b.slug(), 1, new EventManager.Schedule(venue, date.plusMinutes(95),
             "RESERVED", 80, 10000, "Hindi", "2D"), email);
         assertEquals(80, show(b.slug()).capacity());
         assertEquals(20000, db.sql("SELECT max(price_paise) FROM inventory WHERE show_id=?")
@@ -157,7 +157,7 @@ class AdminTests {
         String token = db.sql("SELECT code FROM tickets WHERE reservation_id=?").param(hold.id())
             .query(String.class).single();
         for (int i = 0; i < 2; i++) {
-            api.perform(post("/api/gate/scan").with(user(email).roles("CUSTOMER")).with(csrf()).header("X-Gate-Key", gate)
+            api.perform(post("/api/gate/scan").with(user(email).roles("STAFF")).with(csrf())
                 .contentType("application/json").content("{\"showId\":" + show + ",\"code\":\"" + token + "\"}"))
                 .andExpect(status().isOk());
         }

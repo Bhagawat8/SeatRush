@@ -13,13 +13,16 @@ public class EventManager {
     record Details(@NotBlank @Size(max=80) @Pattern(regexp="[^\\p{Cntrl}]+") String title,
                    @NotNull @Pattern(regexp="Movies|Concerts|Sports|Theatre|Comedy|Workshops") String category,
                    @NotBlank @Size(max=600) String description,
-                   @NotNull @Pattern(regexp="clay|cricket|festival|gig|live|mic|night|space|stage") String image,
+                   @NotNull @Pattern(regexp="clay|cricket|festival|gig|live|mic|night|space|stage|cover-[0-9a-f-]{36}") String image,
                    @NotBlank @Size(max=48) String genre, @Min(10) @Max(720) int durationMinutes,
                    @NotBlank @Size(max=36) String audience, @NotNull @Size(max=900) String highlights) {}
     record Schedule(@Positive long venueId, @NotNull @Future OffsetDateTime startsAt,
                     @NotNull @Pattern(regexp="GENERAL|RESERVED") String admission,
                     @Min(1) @Max(2000) int capacity, @Min(1000) @Max(10000000) int pricePaise,
                     @NotBlank @Size(max=32) String language, @NotBlank @Size(max=40) String presentation) {}
+    record Venue(@NotBlank @Size(max=80) String name, @NotBlank @Size(max=48) String city,
+                 @NotBlank @Size(max=80) String area, @NotBlank @Size(max=40) String auditorium,
+                 @Min(4) @Max(24) int width, @Min(0) int aisle) {}
     record Change(String slug, int revision) {}
     private record Current(String title, String category, int durationMinutes, String visibility, int revision) {}
     static class Conflict extends RuntimeException {
@@ -102,34 +105,47 @@ public class EventManager {
         return recordChange(slug, actor, live ? "Published" : "Archived");
     }
 
+    String addVenue(Venue v) {
+        if (v.aisle >= v.width) throw new Conflict("Place the aisle inside the row or use 0 for no aisle.");
+        return db.sql("""
+            INSERT INTO venues(name, city, area, row_width, aisle_after) VALUES (?,?,?,?,?)
+            ON CONFLICT(city,name) DO NOTHING RETURNING id
+            """).params(v.name.strip()+" · "+v.auditorium.strip(), v.city.strip(), v.area.strip(), v.width, v.aisle)
+            .query(Long.class).optional().orElseThrow(()->new Conflict("This auditorium already exists.")).toString();
+    }
+
+    @Transactional
+    public Change series(String slug, int revision, Schedule input, int days, String actor) {
+        if (days < 1 || days > 14) throw new Conflict("Choose between 1 and 14 days.");
+        Change change = new Change(slug,revision);
+        for (int day=0; day<days; day++) {
+            var slot = new Schedule(input.venueId,input.startsAt.plusDays(day),input.admission,input.capacity,
+                input.pricePaise,input.language,input.presentation);
+            change = schedule(slug,change.revision,slot,actor);
+        }
+        return change;
+    }
+
     @Transactional
     public Change schedule(String slug, int revision, Schedule input, String actor) {
         var event = lock(slug, revision);
-        boolean reserved = input.admission.equals("RESERVED");
-        if (reserved && input.capacity != 80) throw new Conflict("Reserved seating requires the 80-seat layout.");
+
         // Serialize venue checks even when different admins schedule different events.
         if (db.sql("SELECT id FROM venues WHERE id=? FOR UPDATE").param(input.venueId)
                 .query(Long.class).optional().isEmpty()) throw new Conflict("Select a valid venue.");
         if (db.sql("""
                 SELECT EXISTS (SELECT 1 FROM shows s JOIN events e ON e.slug=s.event_slug
                     WHERE s.venue_id=? AND s.starts_at < ?
-                    AND s.starts_at + e.duration_minutes * interval '1 minute' > ?)
-                """).params(input.venueId, input.startsAt.plusMinutes(event.durationMinutes), input.startsAt)
-                .query(Boolean.class).single()) throw new Conflict("This venue already has a show at that time.");
+                    AND s.starts_at + (e.duration_minutes+20) * interval '1 minute' > ?)
+                """).params(input.venueId, input.startsAt.plusMinutes(event.durationMinutes+20), input.startsAt)
+                .query(Boolean.class).single()) throw new Conflict("Allow 20 minutes between shows in this auditorium.");
         long id = db.sql("""
                 INSERT INTO shows(event_slug, venue_id, starts_at, admission, price_paise, language, presentation, managed)
                 VALUES (?, ?, ?, ?, ?, ?, ?, true) RETURNING id
                 """).params(slug, input.venueId, input.startsAt, input.admission, input.pricePaise, input.language.strip(),
                     input.presentation.strip()).query(Long.class).single();
-        db.sql("""
-                INSERT INTO inventory(show_id, unit, label, tier, price_paise)
-                SELECT :id, n, CASE WHEN :reserved THEN chr(65+(n-1)/10) || ((n-1)%10+1) ELSE 'GA-' || n END,
-                    CASE WHEN NOT :reserved THEN 'General admission' WHEN n<=30 THEN 'Standard'
-                         WHEN n<=60 THEN 'Comfort' ELSE 'Premium' END,
-                    :price + CASE WHEN NOT :reserved OR n<=30 THEN 0 WHEN n<=60 THEN 5000 ELSE 10000 END
-                FROM generate_series(1, :capacity) AS seats(n)
-                """).param("id", id).param("reserved", reserved).param("price", input.pricePaise)
-            .param("capacity", input.capacity).update();
+        db.sql("SELECT build_inventory(?, ?, row_width, aisle_after, 0) FROM venues WHERE id=?")
+            .params(id, input.capacity, input.venueId).query((rs, n) -> true).single();
         return recordChange(slug, actor, "Scheduled show " + id);
     }
 

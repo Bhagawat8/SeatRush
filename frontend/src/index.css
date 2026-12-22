@@ -28,7 +28,7 @@ button {
   transition: background .16s, color .16s;
 }
 :focus-visible, label:has(select:focus-visible) { outline: 3px solid #b39eff; outline-offset: 3px; }
-button:disabled { opacity: .6; cursor: wait; }
+button:disabled { opacity: .6; cursor: not-allowed; }
 button.primary { background: var(--purple); color: white; padding: 14px 23px; border-radius: 11px; }
 button.primary:hover { background: #4921ce; }
 button.link, button[aria-pressed=true] { color: var(--purple); }

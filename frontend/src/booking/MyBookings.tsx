@@ -7,7 +7,7 @@ import { Dialog } from '../Dialog'
 import { path, route } from '../navigation'
 import { modeName, postOrder, statusLabel, type Order } from './payments'
 
-function BookingRecord({ initial, csrf }: { initial: Order; csrf: string }) {
+function BookingRecord({ initial, csrf, update }: { update:(o:Order)=>void; initial: Order; csrf: string }) {
   const [order, setOrder] = useState(initial)
   const [wallet, setWallet] = useState(() => initial.state === 'PAID' && new URLSearchParams(location.search).get('open') === initial.id)
   const markUsed = useCallback(() => setOrder(current => current.cancellable ? { ...current, cancellable: false } : current), [])
@@ -23,7 +23,10 @@ function BookingRecord({ initial, csrf }: { initial: Order; csrf: string }) {
     setConfirm(false)
     setError('')
     try {
-      setOrder(await postOrder(csrf, order.id, '/' + action))
+      const next = await postOrder(csrf, order.id, '/' + action)
+      setOrder(next)
+      update(next)
+      if (next.reason) sessionStorage.removeItem('passes')
     } catch {
       setError('Booking could not be updated. Reload to check whether a ticket has already been used.')
     } finally {
@@ -43,8 +46,9 @@ function BookingRecord({ initial, csrf }: { initial: Order; csrf: string }) {
       {error && <p role="alert">{error}</p>}
     </div>
     <div className="record-actions">
-      <b role="status">{busy ? 'Updating…' : expired ? 'Hold ended' : statusLabel[order.state]}</b>
+      <b role="status" className={'status-' + (expired ? 'expired' : order.state)}>{busy ? 'Updating…' : expired ? 'Hold ended' : statusLabel[order.state]}</b>
       {order.state === 'PAID' && <button className="primary" disabled={busy} onClick={() => setWallet(true)}>View tickets</button>}
+      {order.paymentId && <button onClick={()=>import('./receipt').then(r=>r.receipt(order)).catch(()=>setError('Could not download your receipt.'))}>PDF receipt</button>}
       {order.cancellable && <button disabled={busy} onClick={() => setConfirm(true)}>Cancel booking</button>}
       {order.active && order.state !== 'VERIFYING' && !busy && <a className="action" href={resume}>Resume checkout</a>}
       {order.state === 'REFUND_FAILED' && <button disabled={busy} onClick={() => change('retry-refund')}>Retry refund</button>}
@@ -71,6 +75,17 @@ function BookingRecord({ initial, csrf }: { initial: Order; csrf: string }) {
 export function MyBookings({ session, signIn }: { session: Session; signIn: () => void }) {
   const [orders, setOrders] = useState<Order[]>()
   const [error, setError] = useState(false)
+  const [tab, setTab] = useState('All')
+  const [term, setTerm] = useState('')
+  const [now, setNow] = useState(Date.now)
+  useEffect(()=>{
+    const timer=setInterval(()=>setNow(Date.now()),30000)
+    return ()=>clearInterval(timer)
+  },[])
+  const filtered = orders?.filter(o => {
+    const group = o.reason ? 'Cancelled' : Date.parse(o.startsAt) <= now || (!o.paymentId && !o.active) ? 'Past' : 'Upcoming'
+    return (tab==='All' || tab===group) && (o.id+' '+o.title).toLowerCase().includes(term.trim().toLowerCase())
+  })
   useEffect(() => {
     if (!session.email) return
     let active = true
@@ -84,7 +99,13 @@ export function MyBookings({ session, signIn }: { session: Session; signIn: () =
     {!session.email ? <button className="primary" onClick={signIn}>Sign in to see bookings</button>
       : error ? <p role="alert">Could not load bookings. <button className="link" onClick={() => location.reload()}>Reload</button></p>
       : !orders ? <p>Loading bookings…</p>
-      : !orders.length ? <div className="empty"><Ticket /><p>Your checkouts and refunds will appear here.</p></div>
-      : orders.map(order => <BookingRecord key={order.id} initial={order} csrf={session.csrf} />)}
+      : !orders.length ? <div className="empty"><Ticket /><p>Your checkouts and refunds will appear here.</p><a href="/" className="action">Explore events</a></div>
+      : <><div className="history-tools">
+        {['All','Upcoming','Past','Cancelled'].map(label=><button key={label} aria-pressed={tab===label} onClick={()=>setTab(label)}>{label}</button>)}
+        <input id="booking-search" name="bookingSearch" type="search" placeholder="Search by reference or event" aria-label="Search bookings" value={term} onChange={e=>setTerm(e.target.value)}/>
+      </div>
+      {!filtered?.length && <p>No matching bookings.</p>}
+      {filtered?.map(order => <BookingRecord key={order.id} initial={order} csrf={session.csrf}
+        update={item=>setOrders(items=>items?.map(o=>o.id===item.id?item:o))} />)}</>}
   </section>
 }

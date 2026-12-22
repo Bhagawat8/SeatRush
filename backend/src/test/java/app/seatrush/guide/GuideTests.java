@@ -31,6 +31,28 @@ class GuideTests {
     @Autowired WebApplicationContext context;
 
     @Test
+    void searchAndCancellationMayCoexistAndFollowUpsAreExplicit() {
+        var stock = catalogue.load(null);
+        var q = new GuideQuery("Pune");
+        q.apply("Hindi movies for two under ₹600 total", stock);
+        q.apply("under ₹400", stock);
+        assertTrue(q.total);
+        assertFalse(q.fits(40000));
+        q.apply("under ₹400 per ticket", stock);
+        assertFalse(q.total);
+        q.apply("next Friday", stock);
+        assertEquals(stock.today().with(java.time.temporal.TemporalAdjusters.next(DayOfWeek.MONDAY)).plusDays(4), q.first);
+        assertFalse(guide.ask("Pune", List.of("refundable comedy shows"), null).picks().isEmpty());
+        assertTrue(guide.ask("Pune", List.of("can I cancel tonight's show"), null).filters().contains("Night"));
+        var group = new GuideQuery("Pune");
+        group.quantity = 2;
+        var reserved = stock.shows().stream().filter(s -> s.admission().equals("RESERVED")).findFirst().orElseThrow();
+        assertNotNull(GuideService.seats(group, reserved, List.of(new Unit(10,"AA10",100), new Unit(11,"AA11",100)), ""));
+        assertNull(GuideService.seats(group, reserved, List.of(new Unit(7,"AA7",100), new Unit(8,"AB1",100)), ""));
+        assertNull(GuideService.seats(group, reserved, List.of(new Unit(7,"AA7",100), new Unit(8,"AA8",100,true,0)), ""));
+    }
+
+    @Test
     void realLocalModelUnderstandsParaphrases() {
         var result = guide.ask("Pune", List.of("I want to make something with my hands and learn a craft"), null);
         assertTrue(result.semantic(), "MiniLM must load during verification");

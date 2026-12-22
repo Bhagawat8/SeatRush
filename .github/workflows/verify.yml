@@ -51,7 +51,7 @@ jobs:
         run: ./mvnw -B -ntp verify
       - name: Build and start release image
         run: |
-          docker compose up -d --build --wait --wait-timeout 180 app
+          SEATRUSH_TEST_STAFF=true docker compose up -d --build --wait --wait-timeout 180 app
           test "$(docker compose exec -T app id -u)" != 0
           node scripts/smoke.mjs "$TEST_BASE_URL"
       - name: Exercise production assets and real API in Chromium

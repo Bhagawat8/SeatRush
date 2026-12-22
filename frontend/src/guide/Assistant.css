@@ -20,16 +20,16 @@
 .empty .primary + .link { display: block; margin: 18px auto; }
 dialog:has(.guide) { width: min(520px,96vw); max-height: 94dvh; }
 .sheet:has(.guide) .close { top: 19px; right: 18px; z-index: 2; }
-.guide { display: flex; flex-direction: column; height: min(770px,92dvh); font-size: 14px; }
+.guide { display: flex; flex-direction: column; height: min(770px,90dvh); font-size: 14px; }
 .guide-title { padding: 19px 22px; gap: 12px; border-bottom: 1px solid var(--line); }
 .guide-title > div:first-child { display: grid; place-items: center; color: white; background: linear-gradient(135deg,#9164ff,#4721ca); width: 42px; height: 42px; border-radius: 14px; }
 .guide-title h2 { font-size: 22px; margin-bottom: 3px; }
 .guide small { color: var(--muted); font-size: 12px; display: block; overflow-wrap: anywhere; }
 .guide-thread { overflow-y: auto; flex: 1; position: relative; padding: 20px; background: #faf9fe; overscroll-behavior: contain; }
-.guide-welcome { padding: 38px 8px 14px; }
-.guide-welcome h3 { font: 700 32px/1.06 var(--display); letter-spacing: -.045em; margin: 0; max-width: 320px; }
-.guide-welcome p { margin: 14px 0 24px; }
-.guide-welcome button { display: flex; justify-content: space-between; background: white; width: 100%; text-align: left; border: 1px solid var(--line); padding: 15px; margin: 9px 0; border-radius: 12px; }
+.guide-welcome { padding: 14px 8px 10px; }
+.guide-welcome h3 { font: 700 29px/1.08 var(--display); letter-spacing: -.045em; margin: 0; max-width: 340px; }
+.guide-welcome p { margin: 10px 0 16px; }
+.guide-welcome button { display: flex; justify-content: space-between; background: white; width: 100%; text-align: left; border: 1px solid var(--line); padding: 12px 14px; margin: 7px 0; border-radius: 12px; }
 .guide-welcome button svg { color: var(--purple); flex-shrink: 0; }
 .guide-welcome button:hover { border-color: var(--purple); }
 .guide-welcome small { margin-top: 24px; line-height: 1.6; }
@@ -55,7 +55,7 @@ dialog:has(.guide) { width: min(520px,96vw); max-height: 94dvh; }
 .guide form > div:last-child { background: #f6f5fa; border-radius: 14px; padding: 6px; }
 .guide form input { margin: 0; border: 0; background: transparent; padding: 10px; font-size: 14px; min-width: 0; }
 .guide form .primary { width: 39px; height: 39px; margin: 0; padding: 0; flex-shrink: 0; border-radius: 11px; }
-.guide-chips { overflow-x: auto; margin-bottom: 10px; padding-bottom: 4px; }
+.guide-chips { overflow-x: auto; gap: 6px; margin-bottom: 10px; padding-bottom: 6px; scrollbar-width: thin; }
 .guide-chips button { background: white; border: 1px solid #e0daed; white-space: nowrap; }
 .guide-chips button:hover { background: #f4efff; }
 @media (max-width: 1020px) {
@@ -82,4 +82,14 @@ dialog:has(.guide) { width: min(520px,96vw); max-height: 94dvh; }
   .guide-actions button, .guide-cost { font-size: 12px; }
   .guide form input { font-size: 13px; padding: 8px 4px; }
   .sheet:has(.guide) .close { top: 14px; right: 12px; }
+}
+
+.picks-list a div { flex: 1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; }
+.picks-list :is(small,strong) { grid-column: 1 / -1; }
+.picks-list b { color: #4924bd; font-size: 13px; }
+.picks-list a div > span { white-space: normal; }
+@media (max-width: 950px) {
+ .picks-list { overflow-x:auto; grid-template-columns: repeat(3, minmax(min(84vw,300px),1fr)); scrollbar-width:none; scroll-snap-type:x mandatory; }
+ .picks-list::-webkit-scrollbar { display:none; }
+ .picks-list a { scroll-snap-align:start; gap:10px; }
 }

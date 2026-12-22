@@ -25,6 +25,7 @@ try {
     $jar = Get-Item 'target\seatrush-*.jar'
     Copy-Item $jar.FullName '..\.local\api.jar' -Force
     $java = if ($env:JAVA_HOME) { "$env:JAVA_HOME\bin\java.exe" } else { 'java.exe' }
+    $env:SEATRUSH_TEST_STAFF = 'true'
     & $java -jar '..\.local\api.jar'
 } finally {
     Pop-Location

@@ -33,6 +33,10 @@
 .booking-record > div { display: grid; gap: 8px; overflow-wrap: anywhere; }
 .record-actions { justify-items: end; }
 .record-actions b { color: #5730cb; background: #f3efff; border-radius: 24px; padding: 8px 13px; }
+.record-actions b.status-PAID { color: #087154; background: #e3f8ef; }
+.record-actions b.status-FAILED, .record-actions b.status-REFUND_FAILED { color: #a11b3d; background: #ffe8ee; }
+.record-actions b.status-REFUND_PENDING, .record-actions b.status-VERIFYING { color: #945109; background: #fff2dc; }
+.record-actions b.status-REFUNDED, .record-actions b.status-expired { color: #4b495c; background: #efeff5; }
 .record-actions button { padding: 8px; }
 @media (max-width: 760px) {
   .pay-page { max-width: 520px; }
@@ -55,3 +59,9 @@
   .bar .brand img { display: none; }
   .bar .city { max-width: 84px; }
 }
+
+.promo-entry,.history-tools {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.promo-entry input,.history-tools input {min-width:100px;flex:1;border:1px solid #dbd6eb;border-radius:10px;padding:12px;font:inherit}
+.history-tools {margin-bottom:18px}
+.history-tools button {border-radius:20px;padding:10px 14px;color:#513397;background:#f1edff}
+.history-tools button[aria-pressed=true] {color:white;background:var(--purple)}

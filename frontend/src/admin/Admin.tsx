@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Clock3, Cpu, ShieldAlert, Activity as Pulse, ArrowUpRight, CalendarDays, ChartNoAxesCombined, LayoutGrid, LockKeyhole, Plus, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Account } from '../Account'
-import { read, type Session } from '../api'
+import { change, read, type Session } from '../api'
 import { time, unique } from '../catalog'
 import { Activity, Income, Metrics, Occupancy } from './Analytics'
 import { Events } from './Events'
@@ -94,13 +94,12 @@ function Console({ data, save, lock, refresh, stale, busy }: {
   </div>
 }
 
-export default function Admin() {
-  const [session, setSession] = useState<Session>()
+export default function Admin({session,setSession}:{session?:Session;setSession:(s:Session)=>void}) {
   const [account, setAccount] = useState(false)
   const [error, setError] = useState('')
   const [data, setData] = useState<Snapshot>()
   const [busy, setBusy] = useState(false)
-  const key = useRef('')
+  const unlocked = useRef(false)
   const version = useRef(0)
 
   async function login() {
@@ -110,14 +109,10 @@ export default function Admin() {
   }
   useEffect(() => {
     document.title = 'Admin | SeatRush'
-    let active = true
-    read<Session>('session').then(current => { if (active) setSession(current) })
-      .catch(() => { if (active) setError('SeatRush is offline. Reload to reconnect.') })
-    return () => { active = false }
   }, [])
 
   const lock = useCallback(() => {
-    key.current = ''
+    unlocked.current = false
     version.current++
     setData(undefined)
     setBusy(false)
@@ -125,18 +120,18 @@ export default function Admin() {
   }, [])
 
   const refresh = useCallback(async () => {
-    if (!key.current) return
+    if (!unlocked.current) return
     const ticket = ++version.current
     setBusy(true)
     try {
       const response = await fetch('/api/admin/overview', {
-        headers: { 'X-Admin-Key': key.current }, cache: 'no-store', signal: AbortSignal.timeout(9000),
+        cache: 'no-store', signal: AbortSignal.timeout(9000),
       })
       if (version.current !== ticket) return
       if (response.status === 401 || response.status === 403) {
         lock()
-        if (response.status === 401) setSession(undefined)
-        setError(response.status === 401 ? 'Session expired. Reload to sign in.' : 'Access denied. Check your admin key.')
+        if (response.status === 401) location.reload()
+        setError(response.status === 401 ? 'Session expired. Reload to sign in.' : 'Access denied. Staff account required.')
         return
       }
       if (!response.ok) throw new Error()
@@ -164,14 +159,15 @@ export default function Admin() {
 
   const save: Save = async (path, method, body) => {
     const response = await fetch('/api/admin/' + path, {
-      method, headers: { 'X-Admin-Key': key.current, 'X-CSRF-TOKEN': session!.csrf, 'Content-Type': 'application/json' },
-      body: body && JSON.stringify(body), signal: AbortSignal.timeout(15000),
+      method, headers: { 'X-CSRF-TOKEN': session!.csrf, ...(body instanceof FormData ? {} : {'Content-Type':'application/json'}) },
+      body: body instanceof FormData ? body : body && JSON.stringify(body), signal: AbortSignal.timeout(15000),
     })
     if (response.status === 401 || response.status === 403) { lock(); throw new Error('Sign in again.') }
     if (response.status === 409) {
       void refresh()
       throw new Error((await response.json()).message)
     }
+    if (!response.ok && path==='covers') throw new Error('Choose a PNG or JPEG up to 2 MB and 4 megapixels.')
     if (!response.ok) throw new Error('Check the fields and use a future showtime in India.')
     const change = await response.json()
     await refresh()
@@ -179,19 +175,19 @@ export default function Admin() {
   }
 
   return <div className="ops">
-    {data ? <Console data={data} save={save} refresh={refresh} stale={!!error} lock={lock} busy={busy} /> :
+    {data ? <Console data={data} save={save} refresh={refresh} stale={!!error} lock={async () => { lock(); await change('logout',session!.csrf,'POST'); sessionStorage.removeItem('passes'); location.reload() }} busy={busy} /> :
       <div className="ops-entry">
         {brand}
         <form className="ops-card" onSubmit={e => {
           e.preventDefault()
-          key.current = String(new FormData(e.currentTarget).get('key')).trim()
+          unlocked.current = true
           void refresh()
           e.currentTarget.reset()
         }}>
           <ShieldCheck size={36} /><h1>Admin access</h1>
           <p>Manage events, review revenue and track entry across venues.</p>
           {!session?.email ? <button type="button" className="primary" disabled={!session} onClick={() => setAccount(true)}>Sign in to continue</button> :
-            <><label>Admin key<input name="key" type="password" autoComplete="off" required /></label>
+            !['ADMIN','ORGANIZER'].includes(session.role) ? <p role="alert">Organizer or admin access required.</p> : <>
               <button className="primary" disabled={busy}>{busy ? 'Checking…' : 'Open dashboard'}</button></>}
           {error && <p role="alert">{error}</p>}
         </form>

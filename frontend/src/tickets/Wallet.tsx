@@ -16,7 +16,7 @@ const mailStatus = {
   FAILED: 'Email failed · View a copy', PENDING: 'Confirmation queued', SKIPPED: 'Email skipped',
 }
 
-function saveTicket(qr: HTMLCanvasElement, order: Order, pass: Pass) {
+function ticketImage(qr: HTMLCanvasElement, order: Order, pass: Pass) {
   const canvas = document.createElement('canvas')
   canvas.width = 900
   canvas.height = 1280
@@ -39,9 +39,13 @@ function saveTicket(qr: HTMLCanvasElement, order: Order, pass: Pass) {
   pen.drawImage(qr, 130, 460, 640, 640)
   line('Show ' + order.showId + '   ·   Ref ' + order.id.slice(0, 8).toUpperCase(), 1152, 31)
   line('Single entry only. Keep this code private.', 1212, 28, '#595765')
+  return canvas.toDataURL('image/png')
+}
+
+function saveTicket(qr: HTMLCanvasElement, order: Order, pass: Pass) {
   const link = document.createElement('a')
   link.download = 'SeatRush-' + order.slug + '-' + pass.label + '.png'
-  link.href = canvas.toDataURL('image/png')
+  link.href = ticketImage(qr,order,pass)
   link.click()
 }
 
@@ -50,6 +54,21 @@ export function Wallet({ order, close, used }: { order: Order; close: () => void
   const [index, setIndex] = useState(0)
   const [error, setError] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const group = useRef<HTMLDivElement>(null)
+  const [note, setNote] = useState('')
+  const valid = data?.passes.filter(p=>p.code) ?? []
+  async function save(offline:boolean) {
+    try {
+      const pages = valid.map((p,i)=>ticketImage(group.current!.querySelectorAll('canvas')[i],order,p))
+      if(!offline) return await (await import('../booking/receipt')).bundle(pages,order.id)
+      await navigator.serviceWorker.register('/sw.js')
+      await navigator.serviceWorker.ready
+      const saved = JSON.parse(sessionStorage.getItem('passes') || '{}')
+      saved[order.id] = {pages, until:Date.parse(order.startsAt)+12*3600000}
+      sessionStorage.setItem('passes',JSON.stringify(saved))
+      setNote('Saved for this tab only. Keep it open. Revisit My bookings offline.')
+    } catch { setNote('Could not save tickets. Try downloading each ticket separately.') }
+  }
   const pass = data?.passes[index]
   const mail = data?.mail
 
@@ -62,6 +81,14 @@ export function Wallet({ order, close, used }: { order: Order; close: () => void
         if (!active) return
         setError(false)
         setData(next)
+        if(next.passes.some(p=>!p.code)) {
+          const saved=JSON.parse(sessionStorage.getItem('passes') || '{}')
+          if(saved[order.id] && saved[order.id].pages.length!==next.passes.filter(p=>p.code).length){
+            delete saved[order.id]
+            sessionStorage.setItem('passes',JSON.stringify(saved))
+            setNote('')
+          }
+        }
         if (next.passes.some(p => p.admittedAt)) used()
       } catch {
         if (active) setError(true)
@@ -96,6 +123,12 @@ export function Wallet({ order, close, used }: { order: Order; close: () => void
               <Download size={17} />Download ticket
             </button>
           </> : <div className="pass-ended" role="status">{pass.admittedAt ? 'Already admitted · ' + time({ startsAt: pass.admittedAt }) + ' IST' : 'Show ended'}</div>}
+          {!!valid.length && <div className="pass-extra">
+            <div hidden ref={group}>{valid.map(p=><QRCodeCanvas key={p.label} value={p.code!} level="M" marginSize={4} size={640}/>)}</div>
+            {valid.length>1 && <button className="link" onClick={()=>save(false)}>Download all (PDF)</button>}
+            {'serviceWorker' in navigator && <button className="link" onClick={()=>save(true)}>Save offline in this tab</button>}
+            {note && <small role="status">{note}</small>}
+          </div>}
           {mail && <details>
             <summary><Mail size={15} />{mailStatus[mail.state]}</summary>
             <div><b>{mail.subject}</b><p>To {mail.recipient}</p>{mail.body}</div>

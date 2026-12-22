@@ -87,3 +87,13 @@ article { position: relative; }
   .card > span svg { flex-shrink: 0; }
   .filter-panel { padding-inline: 18px; }
 }
+
+dialog:has(.filter-panel) { width:min(560px,94vw); overflow:hidden; }
+.filter-panel { display:flex; flex-direction:column; max-height:min(88dvh,800px); }
+.filter-panel > h2 { margin:0 0 10px; }
+.filter-scroll { min-height:0; overflow:auto; padding:0 6px 4px 0; }
+.filter-panel .filter-scroll label { display:flex; align-items:center; gap:10px; justify-content:space-between; white-space:nowrap; margin:6px 0; }
+.filter-panel .filter-scroll select { min-width:0; width:60%; margin:0; padding-right:26px; }
+.filter-panel .filter-scroll fieldset { min-inline-size:0; margin-block:14px; }
+.filter-panel fieldset button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
+.filter-actions { position:static; flex:none; gap:6px; }

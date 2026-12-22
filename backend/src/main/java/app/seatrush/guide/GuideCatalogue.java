@@ -20,7 +20,9 @@ public class GuideCatalogue {
             return String.join(". ", title, category, genre, description, highlights);
         }
     }
-    record Unit(int unit, String label, int price) {}
+    record Unit(int unit, String label, int price, boolean aisleBefore, int centerOffset) {
+        Unit(int unit, String label, int price) { this(unit, label, price, false, 0); }
+    }
     record Stock(List<Show> shows, Map<Long,List<Unit>> seats, Set<String> interests, LocalDate today) {}
 
     private final JdbcClient db;
@@ -46,16 +48,16 @@ public class GuideCatalogue {
                 """).param("email", email).query(String.class).set();
         var seats = new HashMap<Long,List<Unit>>();
         db.sql("""
-                SELECT i.show_id, i.unit, i.label, i.price_paise
+                SELECT i.show_id, i.unit, i.label, i.price_paise, i.aisle_before, i.center_offset
                 FROM inventory i JOIN shows s ON s.id=i.show_id JOIN events e ON e.slug=s.event_slug
                 WHERE e.visibility='LIVE' AND s.starts_at > now() AND s.starts_at < now()+interval '30 days'
-                    AND NOT EXISTS (SELECT 1 FROM reservation_items ri JOIN reservations r ON r.id=ri.reservation_id
+                    AND NOT i.demo_sold AND NOT i.accessible AND NOT EXISTS (SELECT 1 FROM reservation_items ri JOIN reservations r ON r.id=ri.reservation_id
                         WHERE ri.show_id=i.show_id AND ri.unit=i.unit AND ri.active
                             AND (r.confirmed_at IS NOT NULL OR r.expires_at>now()))
                 ORDER BY i.show_id, i.unit
                 """).query(rs -> {
                     seats.computeIfAbsent(rs.getLong(1), ignored -> new ArrayList<>())
-                        .add(new Unit(rs.getInt(2), rs.getString(3), rs.getInt(4)));
+                        .add(new Unit(rs.getInt(2), rs.getString(3), rs.getInt(4), rs.getBoolean(5), rs.getInt(6)));
                 });
         return new Stock(shows, seats, interests, today);
     }

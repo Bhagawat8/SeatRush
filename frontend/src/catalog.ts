@@ -5,10 +5,12 @@ const dayFormat = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'nume
 const timeFormat = new Intl.DateTimeFormat('en-IN', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: true })
 const hourFormat = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hour: '2-digit', hourCycle: 'h23' })
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 })
+const exactCurrency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
-export const day = (s: Show) => dayFormat.format(new Date(s.startsAt))
+export const day = (s: Pick<Show, 'startsAt'>) => dayFormat.format(new Date(s.startsAt))
 export const time = (s: Pick<Show, 'startsAt'>) => timeFormat.format(new Date(s.startsAt)).toUpperCase()
 export const price = (paise: number) => currency.format(paise / 100)
+export const money = (paise: number) => exactCurrency.format(paise / 100)
 export const unique = (values: string[]) => [...new Set(values.filter(Boolean))]
 export const duration = (minutes: number) => [Math.floor(minutes / 60) && Math.floor(minutes / 60) + 'h',
   minutes % 60 && minutes % 60 + 'm'].filter(Boolean).join(' ')

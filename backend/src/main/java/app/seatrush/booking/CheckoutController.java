@@ -31,6 +31,11 @@ class CheckoutController {
         return checkout.history(user.getName());
     }
 
+    @PostMapping("/checkout/{id}/quote")
+    CheckoutService.Quote quote(Principal user,@PathVariable UUID id,@RequestBody Start body) {
+        return checkout.quote(id,user.getName(),body.coupon()==null?"":body.coupon());
+    }
+
     @PostMapping("/checkout/{id}")
     CheckoutService.Order start(Principal user, @PathVariable UUID id, @RequestBody Start body) {
         return checkout.start(id, user.getName(), body.coupon() == null ? "" : body.coupon().strip());

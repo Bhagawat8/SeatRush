@@ -4,19 +4,14 @@ import { readFileSync } from 'node:fs'
 
 test('admin publishes and withdraws a show, reports revenue and follows a live hold', async ({ page }) => {
   test.setTimeout(100000)
-  const key = process.env.SEATRUSH_ADMIN_KEY ?? readFileSync('../.local/admin-key', 'utf8').trim()
+  const key = process.env.SEATRUSH_ADMIN_KEY ?? readFileSync('../.local/p8-admin', 'utf8').trim()
   const title = 'Studio ' + randomUUID().slice(0, 8)
   const dialog = page.getByRole('dialog')
   await page.goto('/admin')
   await page.getByText('Sign in to continue').click()
-  await dialog.getByText('New here? Create account').click()
-  await dialog.getByLabel('Email').fill(randomUUID() + '@example.test')
-  await dialog.getByLabel('Password').fill(randomUUID())
-  await dialog.getByRole('button', { name: 'Create account', exact: true }).click()
-  await page.getByLabel('Admin key').fill('invalid')
-  await page.getByText('Open dashboard').click()
-  await expect(page.getByRole('alert')).toContainText('Access denied')
-  await page.getByLabel('Admin key').fill(key)
+  await dialog.getByLabel('Email').fill('admin@staff.seatrush.invalid')
+  await dialog.getByLabel('Password', {exact:true}).fill(key)
+  await dialog.getByRole('button',{name:'Sign in',exact:true}).click()
   await page.getByText('Open dashboard').click()
   await expect(page.getByText('Live occupancy')).toBeVisible()
   if (process.env.TEST_BASE_URL) {
@@ -95,6 +90,6 @@ test('admin publishes and withdraws a show, reports revenue and follows a live h
   }
   await expect(row).toContainText(held + ' held', { timeout: 10500 })
   await page.getByText('Lock admin').click()
-  await expect(page.getByLabel('Admin key')).toHaveValue('')
+  await expect(page.getByText('Sign in to continue')).toBeVisible()
   await expect(page.getByText('Show activity')).toHaveCount(0)
 })

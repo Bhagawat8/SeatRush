@@ -24,13 +24,19 @@ class GuideService {
     Answer ask(String city, List<String> turns, String email) {
         String last = turns.isEmpty() ? "" : GuideQuery.normalize(turns.getLast());
         String help = help(last);
-        if (help != null) return new Answer(help, List.of(), List.of(), false, false, true);
-        return suggest(city, turns, catalogue.load(email));
+        if (help != null && !mixed(last)) return new Answer(help, List.of(), List.of(), false, false, true);
+        var answer = suggest(city, turns, catalogue.load(email));
+        if (help == null) return answer;
+        return new Answer(help + " " + answer.message, answer.filters, answer.picks, answer.personalized, answer.semantic, false);
+    }
+
+    private boolean mixed(String text) {
+        return text.matches(".*\\b(tonight|today|tomorrow|weekend|shows?|movies?|events?|comedy|concerts?|matches|sports|find|search|under|after|before|theatre|workshops?)\\b.*");
     }
 
     private String help(String text) {
         if (text.matches(".*\\b(cancel|cancellation|refunds?|refunded)\\b.*"))
-            return "Open My bookings to cancel before showtime if all tickets are unused. The full test amount goes back to the original payment method. Check refund status there.";
+            return "Open My bookings to cancel at least two hours before showtime if all tickets are unused. The full test amount goes back to the original payment method. Check refund status there.";
         if (text.matches(".*\\b(qr|my tickets|my bookings|download|ticket email)\\b.*"))
             return "Open My bookings and select View tickets. Download one QR ticket per guest. Your confirmation email is available below the code.";
         if (text.matches(".*\\b(payment failed|payment status|failed payment|charged twice|money deducted)\\b.*"))
@@ -42,7 +48,7 @@ class GuideService {
 
     Answer suggest(String city, List<String> turns, Stock stock) {
         GuideQuery q = new GuideQuery(city);
-        for (String turn : turns) if (help(GuideQuery.normalize(turn)) == null) q.apply(turn, stock);
+        for (String turn : turns) if (help(GuideQuery.normalize(turn)) == null || mixed(GuideQuery.normalize(turn))) q.apply(turn, stock);
         if (q.quantity < 1 || q.quantity > 6)
             return empty(q, "Choose between one and six tickets per booking.");
         if (LocalDate.MIN.equals(q.first))
@@ -133,7 +139,23 @@ class GuideService {
             .distinct().filter(w -> document.contains(w)).limit(4).count() * .12;
     }
 
-    // Inventory is ordered by unit. Adjacent IDs alone are insufficient at row boundaries.
+    private static final java.util.regex.Pattern LABEL = java.util.regex.Pattern.compile("^(.*?)(\\d+)$");
+
+    private static boolean contiguous(List<Unit> block) {
+        if (block.size() == 1) return true;
+        String row = null;
+        int previous = -1;
+        for (var u : block) {
+            var m = LABEL.matcher(u.label());
+            if (!m.matches() || m.group(2).length() > 6) return false;
+            int column = Integer.parseInt(m.group(2));
+            if (row != null && (!row.equals(m.group(1)) || column != previous + 1 || u.aisleBefore())) return false;
+            row = m.group(1);
+            previous = column;
+        }
+        return true;
+    }
+
     static Pick seats(GuideQuery q, Show show, List<Unit> available, String reason) {
         int count = q.quantity;
         if (available.size() < count) return null;
@@ -142,11 +164,10 @@ class GuideService {
         int distance = Integer.MAX_VALUE;
         for (int start = 0; start <= available.size() - count; start++) {
             var block = available.subList(start, start + count);
-            int first = block.getFirst().unit(), last = block.getLast().unit();
-            if (!general && (last - first != count - 1 || (first - 1) / 10 != (last - 1) / 10)) continue;
+            if (!general && !contiguous(block)) continue;
             int total = block.stream().mapToInt(Unit::price).sum();
             if (q.total ? !q.fits(total) : block.stream().anyMatch(u -> !q.fits(u.price()))) continue;
-            int offset = Math.abs((first - 1) % 10 * 2 + count - 10);
+            int offset = general ? 0 : Math.abs(block.getFirst().centerOffset() + block.getLast().centerOffset());
             if (best == null || total < best.totalPaise || (total == best.totalPaise && offset < distance)) {
                 best = new Pick(show, general ? List.of() : block.stream().map(Unit::unit).toList(),
                     general ? List.of() : block.stream().map(Unit::label).toList(), count, total, available.size(), reason);
